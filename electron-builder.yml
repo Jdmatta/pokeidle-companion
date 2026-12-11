@@ -1,0 +1,16 @@
+appId: com.pokeidle.companion
+productName: PokeIdle Companion
+directories:
+  output: release
+files:
+  - dist/**/*
+  - assets/**/*
+  - package.json
+win:
+  icon: assets/icon.png
+  target:
+    - target: portable
+      arch:
+        - x64
+portable:
+  artifactName: PokeIdle-Companion-${version}-portable.exe
