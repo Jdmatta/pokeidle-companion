@@ -45,6 +45,11 @@ export interface PokeIdleShellApi {
   checkForUpdates: () => Promise<AppState>;
   applyUpdateNow: () => Promise<{ ok: boolean; error?: string }>;
   deferUpdate: () => Promise<AppState>;
+  openLiveChannel: (
+    accountId: string,
+    url: string,
+    external?: boolean
+  ) => Promise<{ ok: boolean; error?: string }>;
   quitApp: () => Promise<void>;
   onStateUpdate: (cb: (state: AppState) => void) => () => void;
   onPokemonInspected: (
@@ -76,6 +81,8 @@ const api: PokeIdleShellApi = {
   checkForUpdates: () => ipcRenderer.invoke('shell:check-update'),
   applyUpdateNow: () => ipcRenderer.invoke('shell:apply-update'),
   deferUpdate: () => ipcRenderer.invoke('shell:defer-update'),
+  openLiveChannel: (accountId, url, external = false) =>
+    ipcRenderer.invoke('shell:open-live-channel', accountId, url, external),
   quitApp: () => ipcRenderer.invoke('shell:quit-app'),
   onStateUpdate: (cb) => {
     const handler = (_event: unknown, state: AppState) => cb(state);

@@ -30,6 +30,7 @@ const FALLBACK_STATE: AppState = {
         trainerLevel: null,
         currentGold: null,
         inventory: {},
+        liveBonuses: { twitch: null, kick: null },
         huntName: null,
         huntSlug: null,
         huntLevel: null,
@@ -67,7 +68,7 @@ const FALLBACK_STATE: AppState = {
   },
   update: {
     status: 'idle',
-    currentVersion: '1.1.0',
+    currentVersion: '1.2.0',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -260,6 +261,16 @@ export default function App() {
             onResetDeathLoop={() => {
               if (bridge) {
                 void bridge.resetDeathLoop(activeAccount.config.id).then(setState);
+              }
+            }}
+            onOpenLiveChannel={(url, external) => {
+              if (bridge) {
+                void bridge.openLiveChannel(activeAccount.config.id, url, external).then((res) => {
+                  if (!res.ok && res.error) {
+                    setErrorBanner(res.error);
+                    setTimeout(() => setErrorBanner(null), 4000);
+                  }
+                });
               }
             }}
             onInspectManualPokemon={(sheet: ParsedPokemonSheet) => {

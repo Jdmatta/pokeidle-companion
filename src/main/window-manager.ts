@@ -13,6 +13,10 @@ import {
 } from '../core/automation/recovery-machine';
 import { isInvalidHuntLabel } from '../core/automation/protocol-mapper';
 import {
+  getActiveLiveBonusSummary,
+  isAllowedLiveStreamUrl
+} from '../core/wiki/lives';
+import {
   AccountAutomationConfig,
   AccountConfig,
   AccountRuntimeState,
@@ -68,6 +72,7 @@ function emptyTelemetry(): AccountTelemetry {
     trainerLevel: null,
     currentGold: null,
     inventory: {},
+    liveBonuses: { twitch: null, kick: null },
     huntName: null,
     huntSlug: null,
     huntLevel: null,
@@ -101,6 +106,9 @@ function pushLog(
 export class WindowManager {
   private mainWindow: BrowserWindow | null = null;
   private views = new Map<string, WebContentsView>();
+  private liveWindows = new Map<string, BrowserWindow>();
+  private alertedLiveKeys = new Set<string>();
+  private liveAlertTimer: ReturnType<typeof setInterval> | null = null;
   private runtimeMap = new Map<string, AccountRuntimeState>();
   private layout: ShellLayout = {
     activeTab: 'dashboard',
@@ -114,7 +122,7 @@ export class WindowManager {
   private updater: PortableAutoUpdater | null = null;
   private updateState: UpdateState = {
     status: 'idle',
-    currentVersion: '1.1.0',
+    currentVersion: '1.2.0',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -154,6 +162,94 @@ export class WindowManager {
 
   public setQuitting(quitting: boolean): void {
     this.isQuitting = quitting;
+    if (quitting) {
+      if (this.liveAlertTimer) {
+        clearInterval(this.liveAlertTimer);
+        this.liveAlertTimer = null;
+      }
+      for (const win of this.liveWindows.values()) {
+        if (!win.isDestroyed()) win.destroy();
+      }
+      this.liveWindows.clear();
+    }
+  }
+
+  private checkLiveBonusAlerts(): void {
+    if (!this.store.getConfig().settings.alertNotifications || !Notification.isSupported()) {
+      return;
+    }
+    const now = Date.now();
+    for (const rt of this.runtimeMap.values()) {
+      const summary = getActiveLiveBonusSummary(rt.telemetry.liveBonuses, now);
+      for (const item of summary.expiringSoon) {
+        const dedupeKey = `${rt.config.id}:${item.key}`;
+        if (this.alertedLiveKeys.has(dedupeKey)) continue;
+        this.alertedLiveKeys.add(dedupeKey);
+        const mins = Math.max(1, Math.ceil(item.remainingMs / 60_000));
+        const platLabel = item.platform === 'twitch' ? 'Twitch' : 'Kick';
+        const kindLabel =
+          item.kind === 'xp' ? '+15% XP' : item.kind === 'captura' ? '+15% Captura' : '+15% Shiny';
+        new Notification({
+          title: `${rt.config.name}: Bônus ${platLabel} (${kindLabel}) acaba em ${mins} min`,
+          body: 'Abra a aba Lives para ver os streamers oficiais ao vivo e renovar seus pontos.'
+        }).show();
+      }
+    }
+  }
+
+  private openLiveChannelWindow(
+    accountId: string,
+    url: string,
+    external = false
+  ): { ok: boolean; error?: string } {
+    if (!isAllowedLiveStreamUrl(url)) {
+      return { ok: false, error: 'URL de live fora dos domínios oficiais da Twitch/Kick.' };
+    }
+    if (external) {
+      void shell.openExternal(url);
+      return { ok: true };
+    }
+
+    const rt = this.runtimeMap.get(accountId);
+    const accName = rt?.config.name ?? accountId;
+    const existing = this.liveWindows.get(accountId);
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) existing.restore();
+      existing.show();
+      existing.focus();
+      void existing.loadURL(url);
+      return { ok: true };
+    }
+
+    const isDark = this.store.getConfig().settings.theme === 'dark';
+    const liveWin = new BrowserWindow({
+      width: 1020,
+      height: 680,
+      minWidth: 640,
+      minHeight: 420,
+      backgroundColor: isDark ? '#111110' : '#ffffff',
+      icon: this.options.iconPath,
+      title: `Live (${accName}) — PokeIdle Companion`,
+      autoHideMenuBar: true,
+      webPreferences: {
+        partition: `persist:pokeidle-${accountId}`,
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        backgroundThrottling: false
+      }
+    });
+
+    liveWin.webContents.setBackgroundThrottling(false);
+    liveWin.on('closed', () => {
+      if (this.liveWindows.get(accountId) === liveWin) {
+        this.liveWindows.delete(accountId);
+      }
+    });
+
+    this.liveWindows.set(accountId, liveWin);
+    void liveWin.loadURL(url);
+    return { ok: true };
   }
 
   public attachUpdater(updater: PortableAutoUpdater): void {
@@ -247,6 +343,9 @@ export class WindowManager {
         this.ensureAccountView(acc);
       }
       this.updateViewBounds();
+      if (!this.liveAlertTimer) {
+        this.liveAlertTimer = setInterval(() => this.checkLiveBonusAlerts(), 60_000);
+      }
     }
 
     return win;
@@ -531,8 +630,24 @@ export class WindowManager {
         inventory: partial.inventory
           ? { ...rt.telemetry.inventory, ...partial.inventory }
           : rt.telemetry.inventory,
+        liveBonuses: partial.liveBonuses
+          ? {
+              twitch:
+                partial.liveBonuses.twitch !== undefined
+                  ? partial.liveBonuses.twitch
+                  : rt.telemetry.liveBonuses.twitch,
+              kick:
+                partial.liveBonuses.kick !== undefined
+                  ? partial.liveBonuses.kick
+                  : rt.telemetry.liveBonuses.kick
+            }
+          : rt.telemetry.liveBonuses,
         updatedAt: Date.now()
       };
+
+      if (partial.liveBonuses) {
+        this.checkLiveBonusAlerts();
+      }
 
       if (!partial.inPokemonCenter) {
         if (partial.huntSlug && typeof partial.huntSlug === 'string' && partial.huntSlug.trim()) {
@@ -706,6 +821,11 @@ export class WindowManager {
         view.webContents.close();
         this.views.delete(id);
       }
+      const liveWin = this.liveWindows.get(id);
+      if (liveWin && !liveWin.isDestroyed()) {
+        liveWin.destroy();
+      }
+      this.liveWindows.delete(id);
       this.runtimeMap.delete(id);
       if (this.layout.activeTab === id) {
         this.layout.activeTab = nextCfg.accounts[0]?.id ?? 'dashboard';
@@ -853,6 +973,14 @@ export class WindowManager {
       this.updater?.deferAutoInstall();
       return this.getAppState();
     });
+
+    ipcMain.handle(
+      'shell:open-live-channel',
+      (e, accountId: string, url: string, external = false) => {
+        assertShellSender(e);
+        return this.openLiveChannelWindow(accountId, url, Boolean(external));
+      }
+    );
   }
 
   private findAccountIdByWebContentsId(wcId: number): string | null {

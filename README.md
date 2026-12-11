@@ -20,6 +20,8 @@ App desktop Windows **100% local** para jogar, estudar e escalar no **PokeIdle**
 - **Pokédex Automática & Estudo de Build (`Poké`):**
   - Escaneia automaticamente qualquer ficha aberta no jogo (Equipe, Depot, Coleção ou Mercado) sem precisar colar texto.
   - Exibe veredito prático, taxas reais de Gemas/Coins, desconto de IV de Speed e **Estudo de Build** (Alcance PvP, Z-Move Físico vs Especial, Investida física e ROI de Refino).
+- **Lives (Twitch & Kick) em tempo real (`Lives`):**
+  - Sincroniza `e.twitch` e `e.kick` direto do servidor: mostra contas vinculadas, timers regressivos de `+15% XP`, `+15% Captura` e `+15% Shiny`, alerta no Windows quando faltarem ≤ 15 min, radar de streamers oficiais ao vivo com pontos ativos, janela de live isolada por conta (mantendo logins separados) e planejador de pontos/pacotes (1h / 3h / 5h / 10h).
 - **Tipos & Relógios BRT:** matriz 18×18 amplificada da hunt (`×2,5`, `×5,5`, `×0,333`, `×0,167`, `×0`), Dia Sazonal, Shield do Novato e contagens regressivas oficiais BRT.
 
 ## Rodando localmente

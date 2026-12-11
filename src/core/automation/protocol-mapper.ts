@@ -5,6 +5,7 @@ import {
   NpcItemId,
   PokemonType
 } from '../types';
+import { parseLivePlatformSnapshot, RawServerLiveData } from '../wiki/lives';
 import { ALL_TYPES } from '../wiki/types';
 
 export interface ServerShopEntry {
@@ -54,6 +55,8 @@ export interface RawServerEstado {
   mistico?: unknown;
   safari?: { dentro?: boolean } | null;
   torre?: unknown;
+  twitch?: RawServerLiveData | null;
+  kick?: RawServerLiveData | null;
 }
 
 const VALID_TYPE_SET = new Set<string>(ALL_TYPES.map((t) => t.id));
@@ -363,6 +366,13 @@ export function extractTelemetryFromWsState(
     if (state.diaSazonal?.nome) {
       out.seasonalDayName = state.diaSazonal.nome;
     }
+  }
+
+  if (state.twitch !== undefined || state.kick !== undefined) {
+    out.liveBonuses = {
+      twitch: parseLivePlatformSnapshot('twitch', state.twitch),
+      kick: parseLivePlatformSnapshot('kick', state.kick)
+    };
   }
 
   return out;

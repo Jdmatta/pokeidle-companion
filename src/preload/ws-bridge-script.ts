@@ -45,6 +45,33 @@ export function buildMainWorldWsBridgeScript(): string {
     }
   }
 
+  function compactLive(src, isTwitch) {
+    if (!src || typeof src !== 'object') return null;
+    return {
+      vinculado: Boolean(src.vinculado ?? Boolean(src.login)),
+      login: src.login ? String(src.login) : null,
+      pct: Number(src.pct) || 15,
+      bonus: src.bonus && typeof src.bonus === 'object' ? {
+        xp: Number(src.bonus.xp) || 0,
+        captura: Number(src.bonus.captura) || 0,
+        shiny: Number(src.bonus.shiny) || 0
+      } : {},
+      recompensas: Array.isArray(src.recompensas)
+        ? src.recompensas.map((r) => ({ tipo: String(r.tipo || ''), custo: Number(r.custo) || 0 }))
+        : [],
+      oficiais: Array.isArray(src.oficiais)
+        ? src.oficiais.slice(0, 60).map((o) => ({
+            login: isTwitch ? String(o.login || '') : undefined,
+            slug: !isTwitch ? String(o.slug || o.login || '') : undefined,
+            nome: String(o.nome || o.login || o.slug || ''),
+            aoVivo: Boolean(o.aoVivo),
+            ativo: Boolean(o.ativo),
+            espectadores: Number(o.espectadores) || 0
+          }))
+        : []
+    };
+  }
+
   function compactEstado(c) {
     if (!c || typeof c !== 'object') return null;
     return {
@@ -59,7 +86,9 @@ export function buildMainWorldWsBridgeScript(): string {
       boss: c.boss ? { arena: Boolean(c.boss.arena) } : null,
       mistico: Boolean(c.mistico),
       safari: c.safari ? { dentro: Boolean(c.safari.dentro) } : null,
-      torre: Boolean(c.torre)
+      torre: Boolean(c.torre),
+      twitch: c.twitch !== undefined ? compactLive(c.twitch, true) : undefined,
+      kick: c.kick !== undefined ? compactLive(c.kick, false) : undefined
     };
   }
 

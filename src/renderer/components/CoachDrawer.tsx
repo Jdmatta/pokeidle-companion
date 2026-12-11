@@ -11,6 +11,7 @@ import {
   GraduationCap,
   Sparkles,
   Target,
+  Tv,
   Zap
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -28,6 +29,7 @@ import { STUDY_MODULES } from '../../core/wiki/study-guide';
 import { formatCountdown } from '../../core/wiki/timers';
 import { combineXpMultipliers } from '../../core/wiki/xp';
 import { AutoTab } from './AutoTab';
+import { LivesTab } from './LivesTab';
 import { PokeOrb } from './PokeOrb';
 import { PokemonTab } from './PokemonTab';
 import { TimersTab } from './TimersTab';
@@ -43,6 +45,7 @@ interface CoachDrawerProps {
   onTriggerManualRecovery: () => void;
   onTriggerManualBuy: () => void;
   onResetDeathLoop: () => void;
+  onOpenLiveChannel: (url: string, external: boolean) => void;
   onInspectManualPokemon: (sheet: ParsedPokemonSheet) => void;
   onCopyText: (text: string) => void;
 }
@@ -63,6 +66,7 @@ export function CoachDrawer({
   onTriggerManualRecovery,
   onTriggerManualBuy,
   onResetDeathLoop,
+  onOpenLiveChannel,
   onInspectManualPokemon,
   onCopyText
 }: CoachDrawerProps) {
@@ -150,24 +154,29 @@ export function CoachDrawer({
     { id: 'coach', label: 'Coach', icon: Target },
     { id: 'pokemon', label: 'Poké', icon: Sparkles },
     { id: 'auto', label: 'Auto', icon: Bot },
+    { id: 'lives', label: 'Lives', icon: Tv },
     { id: 'types', label: 'Tipos', icon: Flame },
     { id: 'timers', label: 'BRT', icon: Clock }
   ];
 
   const autoActive =
     account.config.automation.autoRecoverEnabled || account.config.automation.autoBuyEnabled;
+  const hasLiveChannelNow =
+    (account.telemetry.liveBonuses.twitch?.officials.some((c) => c.isLive && c.pointsActive) ??
+      false) ||
+    (account.telemetry.liveBonuses.kick?.officials.some((c) => c.isLive && c.pointsActive) ?? false);
 
   return (
     <aside
       aria-label="Painel Poké-Buddy"
       className="w-[372px] h-full bg-canvas border-l border-rule flex flex-col shrink-0 select-none"
     >
-      {/* 5-Tab Segmented Pill Switcher */}
-      <div className="px-3 py-2.5 border-b border-rule">
+      {/* 6-Tab Compact Icon+Label Switcher */}
+      <div className="px-3 py-2 border-b border-rule">
         <div
           role="tablist"
           aria-label="Seções do assistente"
-          className="grid grid-cols-5 gap-1 p-1 rounded-full bg-wash border border-soft"
+          className="grid grid-cols-6 gap-0.5 p-1 rounded-2xl bg-wash border border-soft"
         >
           {tabs.map((t) => {
             const Icon = t.icon;
@@ -179,21 +188,27 @@ export function CoachDrawer({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onChangeTab(t.id)}
-                className={`relative h-7 flex items-center justify-center gap-1 rounded-full text-[10.5px] font-medium transition-all duration-150 cursor-pointer whitespace-nowrap px-1 ${
+                className={`relative h-10 flex flex-col items-center justify-center gap-0.5 rounded-xl text-[9.5px] font-medium transition-all duration-150 cursor-pointer whitespace-nowrap px-0.5 ${
                   active
                     ? 'bg-surface text-ink shadow-xs border border-soft'
                     : 'text-muted hover:text-ink border border-transparent'
                 }`}
               >
-                <Icon className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                 <span>{t.label}</span>
                 {t.id === 'auto' && autoActive && (
                   <span
-                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    className={`absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full ${
                       account.automationRuntime.phase === 'paused_loop'
                         ? 'bg-[#e3350d]'
                         : 'bg-emerald-500'
                     }`}
+                    aria-hidden="true"
+                  />
+                )}
+                {t.id === 'lives' && hasLiveChannelNow && (
+                  <span
+                    className="absolute top-1 right-1.5 w-1.5 h-1.5 rounded-full bg-emerald-500"
                     aria-hidden="true"
                   />
                 )}
@@ -679,6 +694,10 @@ export function CoachDrawer({
             onTriggerManualBuy={onTriggerManualBuy}
             onResetDeathLoop={onResetDeathLoop}
           />
+        )}
+
+        {activeTab === 'lives' && (
+          <LivesTab account={account} onOpenLiveChannel={onOpenLiveChannel} />
         )}
 
         {activeTab === 'types' && (

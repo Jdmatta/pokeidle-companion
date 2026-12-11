@@ -160,10 +160,39 @@ export interface AccountAutomationRuntime {
 
 export type InventorySnapshot = Partial<Record<NpcItemId, number>>;
 
+export type LivePlatform = 'twitch' | 'kick';
+export type LiveBonusKind = 'xp' | 'captura' | 'shiny';
+
+export interface LiveOfficialChannel {
+  platform: LivePlatform;
+  handle: string;
+  name: string;
+  isLive: boolean;
+  pointsActive: boolean;
+  viewers: number;
+  url: string;
+}
+
+export interface LivePlatformSnapshot {
+  platform: LivePlatform;
+  linked: boolean;
+  login: string | null;
+  bonusPct: number;
+  bonusExpiresAt: Record<LiveBonusKind, number>;
+  rewardCosts: Record<LiveBonusKind, number>;
+  officials: LiveOfficialChannel[];
+}
+
+export interface LiveBonusSnapshot {
+  twitch: LivePlatformSnapshot | null;
+  kick: LivePlatformSnapshot | null;
+}
+
 export interface AccountTelemetry {
   trainerLevel: number | null;
   currentGold: number | null;
   inventory: InventorySnapshot;
+  liveBonuses: LiveBonusSnapshot;
   huntName: string | null;
   huntSlug: string | null;
   huntLevel: number | null;
@@ -251,7 +280,7 @@ export interface PersistedConfig {
   settings: AppSettings;
 }
 
-export type DrawerTab = 'coach' | 'pokemon' | 'auto' | 'types' | 'timers';
+export type DrawerTab = 'coach' | 'pokemon' | 'auto' | 'lives' | 'types' | 'timers';
 
 export interface ShellLayout {
   activeTab: 'dashboard' | string;

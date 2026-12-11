@@ -119,7 +119,27 @@ function emitMergedTelemetry(): void {
     goldH: merged.goldPerHour ?? null,
     day: merged.seasonalType ?? null,
     center: merged.inPokemonCenter ?? false,
-    dc: merged.disconnected ?? false
+    dc: merged.disconnected ?? false,
+    live: merged.liveBonuses
+      ? {
+          tw: merged.liveBonuses.twitch
+            ? [
+                merged.liveBonuses.twitch.linked,
+                merged.liveBonuses.twitch.login,
+                merged.liveBonuses.twitch.bonusExpiresAt,
+                merged.liveBonuses.twitch.officials.map((o) => `${o.handle}:${o.isLive ? 1 : 0}:${o.viewers}`)
+              ]
+            : null,
+          kk: merged.liveBonuses.kick
+            ? [
+                merged.liveBonuses.kick.linked,
+                merged.liveBonuses.kick.login,
+                merged.liveBonuses.kick.bonusExpiresAt,
+                merged.liveBonuses.kick.officials.map((o) => `${o.handle}:${o.isLive ? 1 : 0}:${o.viewers}`)
+              ]
+            : null
+        }
+      : null
   });
 
   if (sig !== lastTelemetrySignature) {
