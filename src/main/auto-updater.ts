@@ -7,7 +7,7 @@ import { AppLogger } from '../core/logger';
 import { UpdateState } from '../core/types';
 import {
   clearUpdateAttemptRecord,
-  IN_PLACE_SWAP_CMD,
+  IN_PLACE_SWAP_VBS,
   recordUpdateAttempt,
   resolvePortableExecutablePath,
   shouldBlockUpdateLoop,
@@ -21,7 +21,7 @@ import {
   pickReleaseAssets
 } from '../core/updater/version';
 
-export { IN_PLACE_SWAP_CMD, resolvePortableExecutablePath, verifyDownloadedExe };
+export { IN_PLACE_SWAP_VBS, resolvePortableExecutablePath, verifyDownloadedExe };
 
 export const GITHUB_REPO = 'Jdmatta/pokeidle-companion';
 const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
@@ -376,18 +376,18 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
     setState({ status: 'installing', errorMessage: null });
 
     try {
-      const scriptPath = path.join(os.tmpdir(), `pokeidle-update-${process.pid}.cmd`);
-      fs.writeFileSync(scriptPath, IN_PLACE_SWAP_CMD, 'utf8');
+      const scriptPath = path.join(os.tmpdir(), `pokeidle-update-${process.pid}.vbs`);
+      fs.writeFileSync(scriptPath, IN_PLACE_SWAP_VBS, 'utf8');
 
-      const cmdExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
-      deps.logger.info('updater', 'Spawning detached cmd.exe swapper and quitting app', {
+      const wscriptExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'wscript.exe');
+      deps.logger.info('updater', 'Spawning silent wscript.exe swapper and quitting app', {
         target: portableExePath,
         staged: state.stagedExePath,
         scriptPath,
         pid: process.pid
       });
 
-      const child = spawn(cmdExe, ['/d', '/c', scriptPath], {
+      const child = spawn(wscriptExe, ['//B', '//Nologo', scriptPath], {
         detached: true,
         stdio: 'ignore',
         windowsHide: true,
@@ -406,7 +406,7 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
       return { ok: true };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Falha ao iniciar atualização.';
-      deps.logger.error('updater', 'Failed to spawn cmd.exe swapper', { error: msg });
+      deps.logger.error('updater', 'Failed to spawn wscript.exe swapper', { error: msg });
       setState({ status: 'error', errorMessage: msg });
       return { ok: false, error: msg };
     }

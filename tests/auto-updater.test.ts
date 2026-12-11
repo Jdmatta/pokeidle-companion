@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -6,7 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { createFileLogger } from '../src/core/logger';
 import {
   clearUpdateAttemptRecord,
-  IN_PLACE_SWAP_CMD,
+  IN_PLACE_SWAP_VBS,
   recordUpdateAttempt,
   resolvePortableExecutablePath,
   shouldBlockUpdateLoop,
@@ -130,14 +131,80 @@ describe('Downloaded executable verification, loop guard & rotating file logger'
     expect(resolvePortableExecutablePath({})).toBeNull();
   });
 
-  it('uses detached cmd.exe env-var swapper with rollback and no delayed expansion', () => {
-    expect(IN_PLACE_SWAP_CMD).toContain('setlocal disabledelayedexpansion');
-    expect(IN_PLACE_SWAP_CMD).toContain('POKEIDLE_TARGET_EXE');
-    expect(IN_PLACE_SWAP_CMD).toContain('POKEIDLE_STAGED_EXE');
-    expect(IN_PLACE_SWAP_CMD).toContain('POKEIDLE_UPDATE_LOG');
-    expect(IN_PLACE_SWAP_CMD).toContain('copy /y /b "%STAGED%" "%TARGET%"');
-    expect(IN_PLACE_SWAP_CMD).toContain('start "" "%TARGET%"');
+  it('uses silent zero-console wscript.exe VBScript swapper with process env vars and rollback', () => {
+    expect(IN_PLACE_SWAP_VBS).toContain('sh.Environment("Process")');
+    expect(IN_PLACE_SWAP_VBS).toContain('POKEIDLE_TARGET_EXE');
+    expect(IN_PLACE_SWAP_VBS).toContain('POKEIDLE_STAGED_EXE');
+    expect(IN_PLACE_SWAP_VBS).toContain('POKEIDLE_UPDATE_LOG');
+    expect(IN_PLACE_SWAP_VBS).toContain('Win32_Process');
+    expect(IN_PLACE_SWAP_VBS).toContain('fso.CopyFile staged, target, True');
+    expect(IN_PLACE_SWAP_VBS).not.toContain('tasklist');
+    expect(IN_PLACE_SWAP_VBS).not.toContain('ping ');
   });
+
+  it.runIf(process.platform === 'win32')(
+    'executes silent detached wscript.exe in-place swap cleanly on Windows with live PID wait',
+    async () => {
+      const dir = makeTempDir();
+      const targetDir = path.join(dir, 'My App! Folder');
+      fs.mkdirSync(targetDir, { recursive: true });
+      const targetExe = path.join(targetDir, 'PokeIdle-Companion.exe');
+      const stagedExe = path.join(dir, 'PokeIdle-Companion-staged.exe');
+      const logFile = path.join(dir, 'app.log');
+      const vbsPath = path.join(dir, 'test-swap.vbs');
+
+      fs.writeFileSync(targetExe, 'OLD_VERSION_BINARY', 'utf8');
+      fs.writeFileSync(stagedExe, 'NEW_VERSION_BINARY_201', 'utf8');
+      fs.writeFileSync(vbsPath, IN_PLACE_SWAP_VBS, 'utf8');
+
+      // Spawn a tiny real child process that exits after 600ms to test live WMI PID waiting
+      const shortLived = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 600)'], {
+        stdio: 'ignore',
+        windowsHide: true
+      });
+      const oldPid = shortLived.pid ?? 0;
+
+      const wscriptExe = path.join(
+        process.env.SystemRoot || 'C:\\Windows',
+        'System32',
+        'wscript.exe'
+      );
+      const child = spawn(wscriptExe, ['//B', '//Nologo', vbsPath], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        cwd: dir,
+        env: {
+          ...process.env,
+          POKEIDLE_TARGET_EXE: targetExe,
+          POKEIDLE_STAGED_EXE: stagedExe,
+          POKEIDLE_OLD_PID: String(oldPid),
+          POKEIDLE_UPDATE_LOG: logFile,
+          POKEIDLE_SKIP_RELAUNCH: '1'
+        }
+      });
+      child.unref();
+
+      const deadline = Date.now() + 15_000;
+      while (Date.now() < deadline) {
+        if (
+          fs.existsSync(targetExe) &&
+          fs.readFileSync(targetExe, 'utf8') === 'NEW_VERSION_BINARY_201' &&
+          !fs.existsSync(vbsPath)
+        ) {
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+
+      expect(fs.readFileSync(targetExe, 'utf8')).toBe('NEW_VERSION_BINARY_201');
+      expect(fs.existsSync(stagedExe)).toBe(false);
+      expect(fs.existsSync(`${targetExe}.old`)).toBe(false);
+      expect(fs.existsSync(vbsPath)).toBe(false);
+      expect(fs.readFileSync(logFile, 'utf8')).toContain('[updater-vbs] Swap succeeded');
+    },
+    20_000
+  );
 
   it('blocks repeated update restart loops on the same version', () => {
     const dir = makeTempDir();

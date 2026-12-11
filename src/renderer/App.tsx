@@ -101,7 +101,7 @@ const FALLBACK_STATE: AppState = {
   },
   update: {
     status: 'idle',
-    currentVersion: '2.0.0',
+    currentVersion: '2.0.1',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
