@@ -14,7 +14,7 @@ import {
   IN_PLACE_SWAP_PS1,
   resolvePortableExecutablePath,
   verifyDownloadedExe
-} from '../src/main/auto-updater';
+} from '../src/core/updater/verify';
 
 const tempDirs: string[] = [];
 
