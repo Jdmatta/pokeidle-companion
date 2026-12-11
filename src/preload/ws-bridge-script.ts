@@ -72,6 +72,32 @@ export function buildMainWorldWsBridgeScript(): string {
     };
   }
 
+  function compactActivePokemon(c) {
+    if (!c || typeof c !== 'object') return undefined;
+    const raw =
+      c.ativo ||
+      c.pokemonAtivo ||
+      (Array.isArray(c.equipe) && c.equipe.length > 0 ? c.equipe[0] : null) ||
+      (Array.isArray(c.team) && c.team.length > 0 ? c.team[0] : null);
+    if (!raw || typeof raw !== 'object') return undefined;
+    const species = String(raw.nome || raw.name || raw.especie || raw.species || '').trim();
+    if (!species) return undefined;
+    const rawTypes = Array.isArray(raw.tipos)
+      ? raw.tipos
+      : Array.isArray(raw.types)
+        ? raw.types
+        : [raw.tipo1 || raw.type1 || raw.tipo || raw.type, raw.tipo2 || raw.type2].filter(Boolean);
+    return {
+      species,
+      level: typeof raw.level === 'number' ? raw.level : typeof raw.nivel === 'number' ? raw.nivel : null,
+      types: rawTypes.map((t) => String(t).toUpperCase()).slice(0, 2),
+      potency: typeof raw.potencia === 'number' ? raw.potencia : typeof raw.potency === 'number' ? raw.potency : undefined,
+      quality: typeof raw.qualidade === 'number' ? raw.qualidade : typeof raw.quality === 'number' ? raw.quality : undefined,
+      isShiny: Boolean(raw.shiny || raw.isShiny),
+      kills: typeof raw.abates === 'number' ? raw.abates : typeof raw.kills === 'number' ? raw.kills : undefined
+    };
+  }
+
   function compactEstado(c) {
     if (!c || typeof c !== 'object') return null;
     return {
@@ -87,6 +113,7 @@ export function buildMainWorldWsBridgeScript(): string {
       mistico: Boolean(c.mistico),
       safari: c.safari ? { dentro: Boolean(c.safari.dentro) } : null,
       torre: Boolean(c.torre),
+      activePokemon: compactActivePokemon(c),
       twitch: c.twitch !== undefined ? compactLive(c.twitch, true) : undefined,
       kick: c.kick !== undefined ? compactLive(c.kick, false) : undefined
     };
@@ -141,7 +168,16 @@ export function buildMainWorldWsBridgeScript(): string {
         ? m.hunts.map((h) => ({
             slug: h && h.slug ? String(h.slug) : '',
             nome: h && (h.nome || h.name) ? String(h.nome || h.name) : '',
-            nivel: Number((h && (h.nivel ?? h.level)) || 1)
+            nivel: Number((h && (h.nivel ?? h.level)) || 1),
+            tipos: Array.isArray(h && h.tipos)
+              ? h.tipos.map((t) => String(t).toUpperCase()).slice(0, 2)
+              : Array.isArray(h && h.types)
+                ? h.types.map((t) => String(t).toUpperCase()).slice(0, 2)
+                : h && h.tipo
+                  ? [String(h.tipo).toUpperCase()]
+                  : undefined,
+            regiao: h && (h.regiao || h.region) ? String(h.regiao || h.region) : undefined,
+            outland: Boolean(h && (h.outland || h.isOutland))
           }))
         : [];
       const catalogoBolas = Array.isArray(m.catalogoBolas)

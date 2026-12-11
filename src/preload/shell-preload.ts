@@ -6,6 +6,8 @@ import {
   AppState,
   CoachChatMessage,
   ParsedPokemonSheet,
+  PokemonType,
+  ScriptRouteId,
   ShellLayout
 } from '../core/types';
 
@@ -39,6 +41,19 @@ export interface PokeIdleShellApi {
   triggerManualRecovery: (accountId: string) => Promise<AppState>;
   triggerManualBuy: (accountId: string) => Promise<AppState>;
   resetDeathLoop: (accountId: string) => Promise<AppState>;
+  startScriptRoute: (
+    accountId: string,
+    routeId: ScriptRouteId,
+    options?: { autoScaleEnabled?: boolean; targetStoneType?: PokemonType | null }
+  ) => Promise<AppState>;
+  stopScriptRoute: (accountId: string) => Promise<AppState>;
+  advanceScriptRoute: (accountId: string) => Promise<AppState>;
+  selectHuntNow: (accountId: string, huntSlug: string, huntName: string) => Promise<AppState>;
+  applyRoutePreset: (
+    accountId: string,
+    routeId: ScriptRouteId,
+    targetStoneType?: PokemonType | null
+  ) => Promise<AppState>;
   inspectManualPokemon: (accountId: string, sheet: ParsedPokemonSheet) => Promise<AppState>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppState>;
   copyText: (text: string) => Promise<boolean>;
@@ -82,6 +97,14 @@ const api: PokeIdleShellApi = {
   triggerManualBuy: (accountId) =>
     ipcRenderer.invoke('shell:trigger-manual-buy', accountId),
   resetDeathLoop: (accountId) => ipcRenderer.invoke('shell:reset-death-loop', accountId),
+  startScriptRoute: (accountId, routeId, options) =>
+    ipcRenderer.invoke('shell:start-script-route', accountId, routeId, options),
+  stopScriptRoute: (accountId) => ipcRenderer.invoke('shell:stop-script-route', accountId),
+  advanceScriptRoute: (accountId) => ipcRenderer.invoke('shell:advance-script-route', accountId),
+  selectHuntNow: (accountId, huntSlug, huntName) =>
+    ipcRenderer.invoke('shell:select-hunt-now', accountId, huntSlug, huntName),
+  applyRoutePreset: (accountId, routeId, targetStoneType) =>
+    ipcRenderer.invoke('shell:apply-route-preset', accountId, routeId, targetStoneType),
   inspectManualPokemon: (accountId, sheet) =>
     ipcRenderer.invoke('shell:inspect-manual-pokemon', accountId, sheet),
   updateSettings: (patch) => ipcRenderer.invoke('shell:update-settings', patch),

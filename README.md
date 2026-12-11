@@ -2,7 +2,19 @@
 
 App desktop Windows **100% local** para jogar, estudar e escalar no **PokeIdle** (`https://pokeidle.io`), seguindo exatamente as fórmulas e regras oficiais da Wiki.
 
-## Novidades da v2.0.0 — Workspace Dark Charcoal
+## Novidades da v2.1.0 — Agente Especialista & Rotas Script Adaptativas
+
+- **Agente Especialista PokeIdle (Wiki + Meta Comunidade + Web):** combina as **378 seções da Wiki oficial**, **8 guias verificados da comunidade (`pokeidle.io`, YouTube BR, blogs e players)** e pesquisa web opcional (`Settings → Agente Especialista`) com cache de 15 min e filtro contra jogos antigos.
+- **7 Rotas Script Adaptativas na aba Automação (`Rotas Script`):** geradas dinamicamente usando os **dados reais da sua conta** (nível do treinador, Pokémon ativo/tipos, catálogo real de hunts liberadas via WebSocket, Dia Sazonal, Shield do Novato, VIP, Gold e mortes recentes):
+  - **Rush de XP (Subir Nível)** com **auto-escala** automática ao subir de nível;
+  - **Farm de Gold (Coins/h)** focado em clear speed e lucro líquido;
+  - **Grind de Abates** (one-shot para 150k Ao2 / 300k TM do inicial e Bestiário 25k/50k/100k);
+  - **Farm de Pedra** com seletor dos 18 tipos (priorizando 3ª/2ª evolução: 0,5% / 0,35%);
+  - **Caça Shiny & Captura (ROI)** (estritamente fora da Outland, priorizando 1ª evolução);
+  - **Outland Drops Raros** (liberada Nv 150+ com aviso de XP restante antes disso);
+  - **Rotação Inteligente Multi-Etapas** (XP → Gold/Outland → Abates) com espera segura ≥ 15s, pausa automática em Boss/Torre/Safari/Arena Mística/Casa e botão **Aplicar kit NPC** preservando seus tetos de Gold.
+
+## Destaques da v2.0.0 — Workspace Dark Charcoal
 
 - **Sidebar esquerda retrátil (`216px` / `56px`):** navegação rápida entre **Início**, **Atividade & Logs**, **Automação**, **Coach IA**, **Minhas contas (até 4)** com status ao vivo e uso real de RAM por conta, **Twitch**, **Kick** e **Configurações**.
 - **Estética Linear / Raycast Dark Charcoal (padrão) + Modo Claro:** paleta escura profunda (`#101013` sidebar, `#151519` canvas, `#1b1b20` cards, acento violeta `#8b5cf6`) com alternância em 1 clique no topo e barra nativa do Windows sincronizada.

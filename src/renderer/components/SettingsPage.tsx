@@ -494,9 +494,32 @@ export function SettingsPage({
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-[12.5px] font-semibold text-ink inline-flex items-center gap-1.5">
                   <Bot className="w-4 h-4 text-subtle" aria-hidden="true" />
-                  Agente IA do Coach
+                  Agente Especialista do Coach
                 </h2>
-                <span className="text-[10.5px] text-subtle">Wiki (378 seções) sempre ativa</span>
+                <span className="text-[10.5px] text-subtle">Wiki (378) + Meta sempre ativos</span>
+              </div>
+
+              <div className="inner-sheet rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-3">
+                <div id="set-web-research">
+                  <div className="font-medium text-ink">
+                    Pesquisa Web da Comunidade (YouTube / Reddit / Blogs)
+                  </div>
+                  <div className="text-[11px] text-muted">
+                    Enriquece respostas do Agente com guias recentes de pokeidle.io (cache de 15m).
+                  </div>
+                </div>
+                <Toggle
+                  checked={settings.ai.webResearchEnabled !== false}
+                  onChange={(v) =>
+                    onSave({
+                      ai: {
+                        ...settings.ai,
+                        webResearchEnabled: v
+                      }
+                    })
+                  }
+                  labelId="set-web-research"
+                />
               </div>
 
               <div className="grid grid-cols-4 gap-1 p-0.5 rounded-lg bg-surface border border-soft">

@@ -143,6 +143,76 @@ export interface HuntCatalogEntry {
   slug: string;
   nome: string;
   nivel: number;
+  types?: PokemonType[];
+  stage?: 1 | 2 | 3;
+  region?: string;
+  isOutland?: boolean;
+}
+
+export type ScriptRouteId =
+  | 'xp_rush'
+  | 'gold_farm'
+  | 'kills_grind'
+  | 'stone_farm'
+  | 'shiny_catch'
+  | 'outland_drops'
+  | 'smart_rotation';
+
+export interface ScriptRouteStep {
+  id: string;
+  label: string;
+  huntSlug: string;
+  huntName: string;
+  huntLevel: number;
+  huntTypes: PokemonType[];
+  region: string;
+  isOutland: boolean;
+  offenseMultiplier: number;
+  defenseRiskMultiplier: number;
+  durationMin: number;
+  autoScaleToLevel: boolean;
+  buyBeforeStart: boolean;
+  reason: string;
+}
+
+export interface ScriptRouteRecommendedItem {
+  itemId: NpcItemId;
+  minStock: number;
+  targetStock: number;
+}
+
+export interface ScriptRoutePlan {
+  id: ScriptRouteId;
+  name: string;
+  tagline: string;
+  badge: string;
+  unlocked: boolean;
+  lockReason?: string;
+  usingLiveCatalog: boolean;
+  suitabilityScore: number;
+  summary: string;
+  rationale: string[];
+  warnings: string[];
+  steps: ScriptRouteStep[];
+  recommendedItems: ScriptRouteRecommendedItem[];
+  sources: string[];
+}
+
+export interface ScriptRouteRuntime {
+  activeRouteId: ScriptRouteId | null;
+  activeRouteName: string | null;
+  running: boolean;
+  autoScaleEnabled: boolean;
+  targetStoneType: PokemonType | null;
+  currentStepIndex: number;
+  currentStepLabel: string | null;
+  currentStepHuntSlug: string | null;
+  currentStepHuntName: string | null;
+  stepStartedAt: number;
+  nextSwitchAt: number | null;
+  lastActionAt: number;
+  switchesCount: number;
+  pausedReason: string | null;
 }
 
 export interface AccountAutomationRuntime {
@@ -156,6 +226,7 @@ export interface AccountAutomationRuntime {
   recentDeathTimestamps: number[];
   lastRunAt: number;
   logs: AutomationLogEntry[];
+  routeRuntime: ScriptRouteRuntime;
 }
 
 export type InventorySnapshot = Partial<Record<NpcItemId, number>>;
@@ -188,11 +259,22 @@ export interface LiveBonusSnapshot {
   kick: LivePlatformSnapshot | null;
 }
 
+export interface ActivePokemonTelemetry {
+  species: string;
+  level: number | null;
+  types: PokemonType[];
+  potency?: PotencyTier;
+  quality?: number;
+  isShiny?: boolean;
+  kills?: number;
+}
+
 export interface AccountTelemetry {
   trainerLevel: number | null;
   currentGold: number | null;
   inventory: InventorySnapshot;
   liveBonuses: LiveBonusSnapshot;
+  activePokemon?: ActivePokemonTelemetry | null;
   huntName: string | null;
   huntSlug: string | null;
   huntLevel: number | null;
@@ -202,6 +284,7 @@ export interface AccountTelemetry {
   seasonalDayName: string | null;
   seasonalType: PokemonType | null;
   inPokemonCenter: boolean;
+  inSpecialArea?: boolean;
   disconnected: boolean;
   shiniesSeenSession: number | null;
   shiniesCaughtSession: number | null;
@@ -290,6 +373,7 @@ export interface CoachAiConfig {
   model: string;
   ollamaUrl: string;
   hasApiKey: boolean;
+  webResearchEnabled?: boolean;
 }
 
 export interface CoachChatMessage {

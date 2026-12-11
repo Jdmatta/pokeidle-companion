@@ -1,4 +1,9 @@
 import {
+  formatRoutesSummaryForCoach,
+  getEffectiveActiveLabel,
+  getEffectiveActiveTypes
+} from '../automation/route-planner';
+import {
   AccountRuntimeState,
   CoachAiProvider,
   CoachChatMessage
@@ -12,6 +17,14 @@ import { formatCountdown, getUpcomingResets } from '../wiki/timers';
 import { ALL_TYPES, recommendHuntMatchups } from '../wiki/types';
 import { searchWiki, summarizeWikiExcerpt, WikiSearchHit } from '../wiki/wiki-search';
 import { getNextRegionMilestone } from '../wiki/xp';
+import { CommunityMetaGuide, searchCommunityMeta } from './community-meta';
+
+export interface ExternalWebSnippet {
+  title: string;
+  snippet: string;
+  url: string;
+  source: string;
+}
 
 export const DEFAULT_AI_MODELS: Record<CoachAiProvider, string> = {
   local: 'wiki-rag',
@@ -40,10 +53,8 @@ export function buildLiveAccountContext(
 ): string {
   const lvl = account.telemetry.trainerLevel ?? account.config.manualLevel;
   const milestone = getNextRegionMilestone(lvl, account.telemetry.xpPerHour);
-  const activeTypes =
-    account.config.activePokemonTypes.length > 0
-      ? account.config.activePokemonTypes
-      : (['FIRE'] as const);
+  const activeTypes = getEffectiveActiveTypes(account);
+  const activeLabel = getEffectiveActiveLabel(account);
   const matchup = recommendHuntMatchups(
     [...activeTypes],
     account.telemetry.seasonalType,
@@ -65,9 +76,24 @@ export function buildLiveAccountContext(
   const lines: string[] = [
     `Conta ativa: ${account.config.name} | Treinador Nv ${lvl} | VIP: ${account.config.hasVip ? 'Sim (+50% XP e Auto-Catch)' : 'Não'}`,
     `Status atual: ${account.status}${account.telemetry.huntName ? ` na hunt ${account.telemetry.huntName}` : ''}${account.telemetry.currentGold !== null ? ` | Gold na bolsa: ${account.telemetry.currentGold.toLocaleString('pt-BR')} Coins` : ''}`,
-    `Tipos do ativo: ${activeTypes.join('/')} | Caçar (×2,5 / ×5,5): ${strongLabels || '—'} | Evitar: ${avoidLabels || '—'}`,
+    `Pokémon ativo: ${activeLabel} | Caçar (×2,5 / ×5,5): ${strongLabels || '—'} | Evitar: ${avoidLabels || '—'}`,
     `Shield do Novato: ${matchup.hasNovatoShield ? `ATIVO (Nv < ${novatoMedianLevel})` : 'Inativo'}${account.telemetry.seasonalDayName ? ` | Dia Sazonal: ${account.telemetry.seasonalDayName}` : ''}`
   ];
+
+  if (account.automationRuntime.routeRuntime?.running) {
+    const rr = account.automationRuntime.routeRuntime;
+    lines.push(
+      `Rota Script ativa: ${rr.activeRouteName ?? rr.activeRouteId} → etapa "${rr.currentStepLabel ?? ''}" (${rr.currentStepHuntName ?? rr.currentStepHuntSlug ?? '—'})`
+    );
+  }
+
+  lines.push(
+    formatRoutesSummaryForCoach({
+      account,
+      novatoMedianLevel,
+      now
+    })
+  );
 
   if (milestone) {
     lines.push(
@@ -99,27 +125,56 @@ export function buildLiveAccountContext(
 
 export function buildCoachSystemPrompt(
   liveContext: string,
-  wikiHits: WikiSearchHit[]
+  wikiHits: WikiSearchHit[],
+  metaGuides: CommunityMetaGuide[] = [],
+  webSnippets: ExternalWebSnippet[] = []
 ): string {
   const wikiSection =
     wikiHits.length > 0
       ? wikiHits
-          .map((h, i) => `[Fonte ${i + 1}: ${h.citation}]\n${h.chunk.content}`)
+          .map((h, i) => `[Wiki ${i + 1}: ${h.citation}]\n${h.chunk.content}`)
           .join('\n\n---\n\n')
       : '(Nenhum trecho específico da Wiki encontrado para esta pergunta.)';
 
-  return `Você é o Coach especialista do PokeIdle Companion (MMO idle de Pokémon).
+  const metaSection =
+    metaGuides.length > 0
+      ? metaGuides
+          .map(
+            (g, i) =>
+              `[Meta Comunidade ${i + 1}: ${g.title} — ${g.sourceLabel}]\n${g.summary}\nTáticas: ${g.tactics.join(' | ')}\nEvitar: ${g.avoid.join(' | ')}`
+          )
+          .join('\n\n')
+      : '(Nenhum guia adicional da comunidade selecionado.)';
+
+  const webSection =
+    webSnippets.length > 0
+      ? webSnippets
+          .map(
+            (w, i) =>
+              `[Web ${i + 1} (${w.source}): ${w.title}]\n${w.snippet}\nURL: ${w.url}`
+          )
+          .join('\n\n')
+      : '(Sem trechos web adicionais para esta consulta.)';
+
+  return `Você é o Agente Especialista oficial do PokeIdle Companion (MMO idle pokeidle.io).
 REGRAS INEGOCIÁVEIS:
-1. Responda em português do Brasil, de forma direta, prática e bem estruturada (listas curtas, números exatos).
-2. Use EXCLUSIVAMENTE o CONTEXTO DA CONTA e as FONTES DA WIKI OFICIAL abaixo.
-3. NUNCA invente números, preços, chances de drop ou mecânicas que não estejam nas fontes. Se algo não constar na Wiki, diga claramente que não sabe / não está na Wiki.
-4. Quando ajudar, cite qual capítulo da Wiki embasou a resposta e conecte com o nível/estado atual do jogador.
+1. Responda em português do Brasil, de forma direta, prática e bem estruturada (listas curtas, rotas concretas e números exatos).
+2. A WIKI OFICIAL DO POKEIDLE (378 seções) tem prioridade absoluta sobre números, fórmulas, preços, chances e regras.
+3. Combine o CONTEXTO AO VIVO DA CONTA (nível, Pokémon ativo, tipos, Gold, Dia Sazonal e Rotas Script disponíveis) com os GUIAS DE META DA COMUNIDADE e trechos WEB verificados de pokeidle.io.
+4. NUNCA misture mecânicas de outros jogos (ex.: Prestige de jogos antigos) e NUNCA invente números que não estejam nas fontes. Se algo não estiver nas fontes, diga claramente que não sabe.
+5. Quando o jogador pedir rotas de Farm, Grind, XP, Gold, Pedras, Shiny ou Outland, recomende hunts específicas da conta dele e oriente ativar a Rota Script na aba Automação.
 
 === CONTEXTO AO VIVO DA CONTA ===
 ${liveContext}
 
 === FONTES DA WIKI OFICIAL DO POKEIDLE ===
-${wikiSection}`;
+${wikiSection}
+
+=== META VERIFICADO DA COMUNIDADE (YOUTUBE / BLOGS / PLAYERS) ===
+${metaSection}
+
+=== TRECHOS WEB RECENTES (POKEIDLE.IO) ===
+${webSection}`;
 }
 
 export interface LocalCoachAnswer {
@@ -132,7 +187,8 @@ export function answerLocallyWithWiki(
   question: string,
   account: AccountRuntimeState,
   novatoMedianLevel: number,
-  now: Date = new Date()
+  now: Date = new Date(),
+  webSnippets: ExternalWebSnippet[] = []
 ): LocalCoachAnswer {
   const q = question
     .normalize('NFD')
@@ -142,8 +198,31 @@ export function answerLocallyWithWiki(
 
   const lvl = account.telemetry.trainerLevel ?? account.config.manualLevel;
   const wikiHits = searchWiki(question, 3);
-  const sources = wikiHits.map((h) => h.citation);
+  const metaGuides = searchCommunityMeta(question, lvl, 2);
+  const sources = [
+    ...wikiHits.map((h) => h.citation),
+    ...metaGuides.map((g) => `Meta: ${g.title}`),
+    ...webSnippets.slice(0, 2).map((w) => `Web (${w.source}): ${w.title}`)
+  ];
   const blocks: string[] = [];
+
+  // 0. Live intent: Script Routes / Farm / Grind personalized to this account
+  if (
+    /\b(rota|rotas|farm|farmar|grind|gold|ouro|abates|kills|bestiario|pedra|stone|outland|shiny|script)\b/.test(
+      q
+    ) &&
+    /\b(melhor|qual|monte|montar|criar|para\s+minha\s+conta|pra\s+mim|como|rota|rotas|farm|grind|agora)\b/.test(
+      q
+    )
+  ) {
+    blocks.push(
+      formatRoutesSummaryForCoach({
+        account,
+        novatoMedianLevel,
+        now
+      })
+    );
+  }
 
   // 1. Live intent: Where to level / hunt / progression right now
   if (
@@ -246,13 +325,35 @@ export function answerLocallyWithWiki(
     );
   }
 
-  // 5. Append top grounded Wiki excerpts
+  // 5. Append top verified Community Meta guide if matched
+  if (metaGuides.length > 0) {
+    const topMeta = metaGuides[0];
+    blocks.push(
+      [
+        `**${topMeta.title}** *(${topMeta.sourceLabel})*`,
+        topMeta.summary,
+        ...topMeta.tactics.slice(0, 3).map((t) => `- ${t}`)
+      ].join('\n')
+    );
+  }
+
+  // 6. Append top grounded Wiki excerpts
   if (wikiHits.length > 0) {
     const topHits = blocks.length > 0 ? wikiHits.slice(0, 2) : wikiHits.slice(0, 3);
     const wikiText = topHits
-      .map((h) => `**${h.citation}**\n${summarizeWikiExcerpt(h.chunk.content, blocks.length > 0 ? 360 : 500)}`)
+      .map((h) => `**${h.citation}**\n${summarizeWikiExcerpt(h.chunk.content, blocks.length > 0 ? 340 : 480)}`)
       .join('\n\n');
     blocks.push(wikiText);
+  }
+
+  // 7. Append optional live Web community snippets when available
+  if (webSnippets.length > 0) {
+    blocks.push(
+      [
+        '**Referências recentes da comunidade (Web):**',
+        ...webSnippets.slice(0, 2).map((w) => `- **${w.source} — ${w.title}:** ${w.snippet || w.url}`)
+      ].join('\n')
+    );
   }
 
   if (blocks.length === 0) {
@@ -277,15 +378,24 @@ export function buildLlmMessages(input: {
   account: AccountRuntimeState;
   novatoMedianLevel: number;
   now?: Date;
+  webSnippets?: ExternalWebSnippet[];
 }): {
   systemPrompt: string;
   wikiHits: WikiSearchHit[];
+  metaGuides: CommunityMetaGuide[];
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
 } {
   const now = input.now ?? new Date();
+  const lvl = input.account.telemetry.trainerLevel ?? input.account.config.manualLevel;
   const liveContext = buildLiveAccountContext(input.account, input.novatoMedianLevel, now);
   const wikiHits = searchWiki(input.question, 4);
-  const systemPrompt = buildCoachSystemPrompt(liveContext, wikiHits);
+  const metaGuides = searchCommunityMeta(input.question, lvl, 2);
+  const systemPrompt = buildCoachSystemPrompt(
+    liveContext,
+    wikiHits,
+    metaGuides,
+    input.webSnippets ?? []
+  );
 
   const recentHistory = input.history
     .slice(-8)
@@ -298,6 +408,7 @@ export function buildLlmMessages(input: {
   return {
     systemPrompt,
     wikiHits,
+    metaGuides,
     messages: [...recentHistory, { role: 'user', content: input.question.trim().slice(0, 1500) }]
   };
 }

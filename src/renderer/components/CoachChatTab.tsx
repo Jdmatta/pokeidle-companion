@@ -102,10 +102,10 @@ function SafeMessageBody({ content }: { content: string }) {
 }
 
 const PROVIDER_LABELS: Record<CoachAiConfig['provider'], string> = {
-  local: 'Wiki Local (grátis)',
-  gemini: 'Gemini IA',
-  openai: 'OpenAI IA',
-  ollama: 'Ollama Local'
+  local: 'Especialista · Wiki + Meta',
+  gemini: 'Especialista · Gemini IA',
+  openai: 'Especialista · OpenAI IA',
+  ollama: 'Especialista · Ollama'
 };
 
 export function CoachChatTab({
@@ -126,12 +126,12 @@ export function CoachChatTab({
   }, [messages.length, sending]);
 
   const quickPrompts = [
-    'Onde devo upar agora?',
+    'Monte uma rota de Farm e Grind para minha conta',
+    'Qual a melhor forma de farmar Gold e XP no meu nível?',
     account.lastPokemon
       ? `Avalie meu ${account.lastPokemon.species}`
-      : 'Como funciona o Sacrifício?',
-    'Qual Pokébola tem melhor ROI?',
-    'Como funcionam as taxas do Mercado?'
+      : 'Outland vs Shiny: o que compensa mais?',
+    'Como funciona o Bestiário e Ao2 do inicial?'
   ];
 
   const handleSend = async (rawQuestion?: string) => {
@@ -189,11 +189,12 @@ export function CoachChatTab({
           <PokeOrb size="sm" tone={sending ? 'lilac' : 'live'} />
           <div className="min-w-0">
             <div className="text-[11px] font-medium text-ink truncate">
-              Agente Coach · {PROVIDER_LABELS[aiConfig.provider]}
+              {PROVIDER_LABELS[aiConfig.provider]}
+              {aiConfig.webResearchEnabled !== false ? ' + Web' : ''}
             </div>
             <div className="text-[10px] text-subtle truncate">
-              Lê sua conta (Nv {account.telemetry.trainerLevel ?? account.config.manualLevel}) + Wiki
-              oficial
+              Conta Nv {account.telemetry.trainerLevel ?? account.config.manualLevel} · 378 seções
+              Wiki + Meta Comunidade
             </div>
           </div>
         </div>
@@ -232,8 +233,9 @@ export function CoachChatTab({
                 <span>Pergunte qualquer coisa sobre o PokeIdle</span>
               </div>
               <p className="text-[11px] text-muted leading-relaxed">
-                Respondo usando os dados ao vivo da sua conta + todas as 378 seções da Wiki oficial
-                (sem inventar números).
+                Combino os dados ao vivo da sua conta + todas as 378 seções da Wiki oficial + guias
+                verificados da comunidade (YouTube, Reddit e blogs de pokeidle.io) para montar suas
+                melhores rotas.
               </p>
             </div>
 

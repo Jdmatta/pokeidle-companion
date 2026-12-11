@@ -85,7 +85,8 @@ const FALLBACK_STATE: AppState = {
       provider: 'local',
       model: 'wiki-rag',
       ollamaUrl: 'http://localhost:11434',
-      hasApiKey: false
+      hasApiKey: false,
+      webResearchEnabled: true
     },
     liveViewer: {
       compactMode: true,
@@ -101,7 +102,7 @@ const FALLBACK_STATE: AppState = {
   },
   update: {
     status: 'idle',
-    currentVersion: '2.0.1',
+    currentVersion: '2.1.0',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -377,6 +378,8 @@ export default function App() {
           {state.layout.activeTab === 'auto' && activeAccount && (
             <AutoPage
               account={activeAccount}
+              novatoMedianLevel={state.settings.novatoMedianLevel}
+              onUpdateAccount={(patch) => handleUpdateAccount(activeAccount.config.id, patch)}
               onUpdateAutomation={(patch: Partial<AccountAutomationConfig>) => {
                 if (bridge) {
                   void bridge.updateAutomation(activeAccount.config.id, patch).then(setState);
@@ -395,6 +398,37 @@ export default function App() {
               onResetDeathLoop={() => {
                 if (bridge) {
                   void bridge.resetDeathLoop(activeAccount.config.id).then(setState);
+                }
+              }}
+              onStartRoute={(routeId, options) => {
+                if (bridge) {
+                  void bridge
+                    .startScriptRoute(activeAccount.config.id, routeId, options)
+                    .then(setState);
+                }
+              }}
+              onStopRoute={() => {
+                if (bridge) {
+                  void bridge.stopScriptRoute(activeAccount.config.id).then(setState);
+                }
+              }}
+              onAdvanceRoute={() => {
+                if (bridge) {
+                  void bridge.advanceScriptRoute(activeAccount.config.id).then(setState);
+                }
+              }}
+              onSelectHuntNow={(huntSlug, huntName) => {
+                if (bridge) {
+                  void bridge
+                    .selectHuntNow(activeAccount.config.id, huntSlug, huntName)
+                    .then(setState);
+                }
+              }}
+              onApplyRoutePreset={(routeId, targetStoneType) => {
+                if (bridge) {
+                  void bridge
+                    .applyRoutePreset(activeAccount.config.id, routeId, targetStoneType)
+                    .then(setState);
                 }
               }}
               onOpenAccountGame={(id) => void setLayout({ activeTab: id })}

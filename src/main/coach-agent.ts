@@ -4,8 +4,10 @@ import {
   buildLlmMessages,
   DEFAULT_AI_MODELS,
   DEFAULT_OLLAMA_URL,
+  ExternalWebSnippet,
   isAllowedOllamaUrl
 } from '../core/coach/agent-engine';
+import { searchPokeIdleCommunityWeb } from './web-research';
 
 export interface AskCoachInput {
   question: string;
@@ -168,24 +170,44 @@ export async function askCoachAgent(input: AskCoachInput): Promise<AskCoachReply
     };
   }
 
-  const { provider, model, ollamaUrl } = input.aiConfig;
+  const { provider, model, ollamaUrl, webResearchEnabled } = input.aiConfig;
+
+  let webSnippets: ExternalWebSnippet[] = [];
+  if (webResearchEnabled !== false) {
+    try {
+      webSnippets = await searchPokeIdleCommunityWeb(question);
+    } catch {
+      webSnippets = [];
+    }
+  }
 
   if (provider === 'local') {
-    const local = answerLocallyWithWiki(question, input.account, input.novatoMedianLevel);
+    const local = answerLocallyWithWiki(
+      question,
+      input.account,
+      input.novatoMedianLevel,
+      new Date(),
+      webSnippets
+    );
     return {
       content: local.content,
       sources: local.sources,
-      engineLabel: 'Wiki Local'
+      engineLabel: webSnippets.length > 0 ? 'Especialista · Wiki + Meta + Web' : 'Especialista · Wiki + Meta'
     };
   }
 
-  const { systemPrompt, wikiHits, messages } = buildLlmMessages({
+  const { systemPrompt, wikiHits, metaGuides, messages } = buildLlmMessages({
     question,
     history: input.history,
     account: input.account,
-    novatoMedianLevel: input.novatoMedianLevel
+    novatoMedianLevel: input.novatoMedianLevel,
+    webSnippets
   });
-  const sources = wikiHits.map((h) => h.citation);
+  const sources = [
+    ...wikiHits.map((h) => h.citation),
+    ...metaGuides.map((g) => `Meta: ${g.title}`),
+    ...webSnippets.slice(0, 2).map((w) => `Web (${w.source}): ${w.title}`)
+  ];
 
   try {
     if (provider === 'gemini') {

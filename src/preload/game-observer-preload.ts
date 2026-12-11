@@ -119,6 +119,10 @@ function emitMergedTelemetry(): void {
     goldH: merged.goldPerHour ?? null,
     day: merged.seasonalType ?? null,
     center: merged.inPokemonCenter ?? false,
+    special: merged.inSpecialArea ?? false,
+    activePk: merged.activePokemon
+      ? `${merged.activePokemon.species}:${merged.activePokemon.level}:${merged.activePokemon.types.join(',')}`
+      : null,
     dc: merged.disconnected ?? false,
     live: merged.liveBonuses
       ? {

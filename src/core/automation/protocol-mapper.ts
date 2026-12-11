@@ -25,7 +25,18 @@ export interface ServerCatalogIndex {
 }
 
 export interface RawWelcomePayload {
-  hunts?: Array<{ slug?: string; nome?: string; name?: string; nivel?: number; level?: number }>;
+  hunts?: Array<{
+    slug?: string;
+    nome?: string;
+    name?: string;
+    nivel?: number;
+    level?: number;
+    tipos?: string[];
+    types?: string[];
+    regiao?: string;
+    region?: string;
+    outland?: boolean;
+  }>;
   catalogoBolas?: Array<{
     id?: number;
     nome?: string;
@@ -55,6 +66,15 @@ export interface RawServerEstado {
   mistico?: unknown;
   safari?: { dentro?: boolean } | null;
   torre?: unknown;
+  activePokemon?: {
+    species?: string;
+    level?: number | null;
+    types?: string[];
+    potency?: number;
+    quality?: number;
+    isShiny?: boolean;
+    kills?: number;
+  } | null;
   twitch?: RawServerLiveData | null;
   kick?: RawServerLiveData | null;
 }
@@ -228,7 +248,19 @@ export function buildServerCatalogIndex(welcome: RawWelcomePayload | null | unde
     const slug = h.slug.trim();
     const nome = String(h.nome ?? h.name ?? slug).trim();
     const nivel = Number(h.nivel ?? h.level ?? 1) || 1;
-    const entry: HuntCatalogEntry = { slug, nome, nivel };
+    const rawTypes = Array.isArray(h.tipos) ? h.tipos : Array.isArray(h.types) ? h.types : [];
+    const types = rawTypes
+      .map((t) => String(t).toUpperCase())
+      .filter((t): t is PokemonType => VALID_TYPE_SET.has(t))
+      .slice(0, 2);
+    const entry: HuntCatalogEntry = {
+      slug,
+      nome,
+      nivel,
+      ...(types.length > 0 ? { types } : {}),
+      ...(h.regiao || h.region ? { region: String(h.regiao || h.region) } : {}),
+      ...(h.outland ? { isOutland: true } : {})
+    };
     hunts.push(entry);
     huntsBySlug[slug] = entry;
   }
@@ -319,6 +351,37 @@ export function extractTelemetryFromWsState(
     Boolean(state.torre);
 
   out.inPokemonCenter = Boolean(state.noCentro) && !inSpecialArea;
+  out.inSpecialArea = inSpecialArea;
+
+  if (state.activePokemon && typeof state.activePokemon.species === 'string' && state.activePokemon.species.trim()) {
+    const validTypes = (state.activePokemon.types ?? [])
+      .map((t) => String(t).toUpperCase())
+      .filter((t): t is PokemonType => VALID_TYPE_SET.has(t))
+      .slice(0, 2);
+    out.activePokemon = {
+      species: state.activePokemon.species.trim(),
+      level:
+        typeof state.activePokemon.level === 'number' && Number.isFinite(state.activePokemon.level)
+          ? Math.floor(state.activePokemon.level)
+          : null,
+      types: validTypes,
+      potency:
+        typeof state.activePokemon.potency === 'number' &&
+        state.activePokemon.potency >= 1 &&
+        state.activePokemon.potency <= 5
+          ? (Math.floor(state.activePokemon.potency) as 1 | 2 | 3 | 4 | 5)
+          : undefined,
+      quality:
+        typeof state.activePokemon.quality === 'number' && Number.isFinite(state.activePokemon.quality)
+          ? state.activePokemon.quality
+          : undefined,
+      isShiny: Boolean(state.activePokemon.isShiny),
+      kills:
+        typeof state.activePokemon.kills === 'number' && Number.isFinite(state.activePokemon.kills)
+          ? Math.floor(state.activePokemon.kills)
+          : undefined
+    };
+  }
 
   const slug =
     typeof state.huntSlug === 'string' && state.huntSlug.trim() ? state.huntSlug.trim() : null;

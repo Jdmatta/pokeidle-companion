@@ -31,7 +31,11 @@ function makeTempDir(): string {
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    try {
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    } catch {
+      // ignore transient Windows handle release in temp cleanup
+    }
   }
 });
 
@@ -173,7 +177,7 @@ describe('Downloaded executable verification, loop guard & rotating file logger'
         detached: true,
         stdio: 'ignore',
         windowsHide: true,
-        cwd: dir,
+        cwd: os.tmpdir(),
         env: {
           ...process.env,
           POKEIDLE_TARGET_EXE: targetExe,

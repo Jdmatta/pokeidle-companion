@@ -5,6 +5,7 @@ import {
 } from '../types';
 import { isInvalidHuntLabel } from './protocol-mapper';
 import { PlannedPurchaseOrder, planRestock } from './restock-planner';
+import { createInitialRouteRuntime } from './route-runner';
 
 export const DEATH_WINDOW_MS = 5 * 60 * 1000;
 export const RECOVERY_COOLDOWN_MS = 15 * 1000;
@@ -41,7 +42,8 @@ export function createInitialAutomationRuntime(): AccountAutomationRuntime {
     recoveriesCount: 0,
     recentDeathTimestamps: [],
     lastRunAt: 0,
-    logs: []
+    logs: [],
+    routeRuntime: createInitialRouteRuntime()
   };
 }
 
@@ -161,14 +163,22 @@ export function evaluateRecoveryTrigger(input: {
 
   const pinnedRaw = (config.pinnedHuntName || '').trim();
   const pinnedValid = pinnedRaw && !isInvalidHuntLabel(pinnedRaw) ? pinnedRaw : '';
+  const routeSlug =
+    runtime.routeRuntime?.running && runtime.routeRuntime.currentStepHuntSlug
+      ? runtime.routeRuntime.currentStepHuntSlug
+      : null;
+  const routeName =
+    runtime.routeRuntime?.running && runtime.routeRuntime.currentStepHuntName
+      ? runtime.routeRuntime.currentStepHuntName
+      : null;
   const detectedName =
     runtime.lastKnownHunt && !isInvalidHuntLabel(runtime.lastKnownHunt)
       ? runtime.lastKnownHunt.trim()
       : '';
   const detectedSlug = runtime.lastKnownHuntSlug?.trim() || null;
 
-  const targetHuntName = pinnedValid || detectedName || detectedSlug || '';
-  const targetHuntSlug = pinnedValid ? null : detectedSlug;
+  const targetHuntName = pinnedValid || routeName || detectedName || routeSlug || detectedSlug || '';
+  const targetHuntSlug = pinnedValid ? null : routeSlug || detectedSlug;
 
   const steps: RecoveryStep[] = [{ type: 'HEAL_TEAM' }];
 

@@ -11,9 +11,16 @@ import path from 'node:path';
 import {
   buildBuyOnlyPlan,
   createInitialAutomationRuntime,
-  evaluateRecoveryTrigger
+  evaluateRecoveryTrigger,
+  RecoveryStep
 } from '../core/automation/recovery-machine';
 import { isInvalidHuntLabel } from '../core/automation/protocol-mapper';
+import { generateRouteById } from '../core/automation/route-planner';
+import {
+  createInitialRouteRuntime,
+  createStartedRouteRuntime,
+  evaluateRouteTick
+} from '../core/automation/route-runner';
 import { AppLogger } from '../core/logger';
 import {
   getActiveLiveBonusSummary,
@@ -30,6 +37,8 @@ import {
   CoachChatMessage,
   HuntCatalogEntry,
   ParsedPokemonSheet,
+  PokemonType,
+  ScriptRouteId,
   ShellLayout,
   SystemMetrics,
   ThemeMode,
@@ -129,6 +138,7 @@ export class WindowManager {
   private alertedLiveKeys = new Set<string>();
   private liveAlertTimer: ReturnType<typeof setInterval> | null = null;
   private metricsTimer: ReturnType<typeof setInterval> | null = null;
+  private routeTimer: ReturnType<typeof setInterval> | null = null;
   private systemMetrics: SystemMetrics = {
     cpuPercent: 0,
     totalMemoryMb: 0,
@@ -149,7 +159,7 @@ export class WindowManager {
   private updater: PortableAutoUpdater | null = null;
   private updateState: UpdateState = {
     status: 'idle',
-    currentVersion: '2.0.1',
+    currentVersion: '2.1.0',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -200,6 +210,10 @@ export class WindowManager {
       if (this.metricsTimer) {
         clearInterval(this.metricsTimer);
         this.metricsTimer = null;
+      }
+      if (this.routeTimer) {
+        clearInterval(this.routeTimer);
+        this.routeTimer = null;
       }
       for (const win of this.liveWindows.values()) {
         if (!win.isDestroyed()) win.destroy();
@@ -428,6 +442,9 @@ export class WindowManager {
       if (!this.metricsTimer) {
         this.sampleSystemMetrics();
         this.metricsTimer = setInterval(() => this.sampleSystemMetrics(), 5_000);
+      }
+      if (!this.routeTimer) {
+        this.routeTimer = setInterval(() => this.tickScriptRoutes(), 5_000);
       }
     }
 
@@ -675,6 +692,94 @@ export class WindowManager {
     this.broadcastState();
   }
 
+  private tickScriptRoutes(): void {
+    for (const [accountId, rt] of this.runtimeMap.entries()) {
+      if (rt.automationRuntime.routeRuntime.running) {
+        this.runRouteTickForAccount(accountId, false);
+      }
+    }
+  }
+
+  private runRouteTickForAccount(accountId: string, forceAdvance: boolean): void {
+    const rt = this.runtimeMap.get(accountId);
+    const view = this.views.get(accountId);
+    if (!rt || !view) return;
+
+    const prevPaused = rt.automationRuntime.routeRuntime.pausedReason;
+    const cfg = this.store.getConfig();
+    const decision = evaluateRouteTick({
+      account: rt,
+      novatoMedianLevel: cfg.settings.novatoMedianLevel,
+      now: Date.now(),
+      forceAdvanceStep: forceAdvance
+    });
+
+    rt.automationRuntime.routeRuntime = decision.nextRuntime;
+
+    if (decision.action === 'pause_note') {
+      if (decision.nextRuntime.pausedReason && decision.nextRuntime.pausedReason !== prevPaused) {
+        pushLog(rt, 'info', `[Rota Script] ${decision.nextRuntime.pausedReason}`);
+        this.broadcastState();
+      }
+      return;
+    }
+
+    if (decision.action !== 'switch_hunt' || !decision.targetHuntSlug) {
+      if (prevPaused && !decision.nextRuntime.pausedReason) {
+        this.broadcastState();
+      }
+      return;
+    }
+
+    const steps: RecoveryStep[] = [];
+    if (decision.buyBeforeSwitch && rt.config.automation.autoBuyEnabled) {
+      const buyPlan = buildBuyOnlyPlan({
+        currentGold: rt.telemetry.currentGold,
+        inventory: rt.telemetry.inventory,
+        config: rt.config.automation
+      });
+      steps.push(...buyPlan.steps);
+    }
+
+    steps.push({
+      type: 'RETURN_TO_HUNT',
+      huntName: decision.targetHuntName || decision.targetHuntSlug,
+      huntSlug: decision.targetHuntSlug
+    });
+
+    rt.automationRuntime.phase = 'returning';
+    if (decision.logMessage) {
+      pushLog(rt, 'action', decision.logMessage);
+      this.options.logger?.info(`route:${accountId}`, decision.logMessage);
+    }
+    view.webContents.send('game:execute-recovery-plan', steps);
+    this.broadcastState();
+  }
+
+  private jumpToHuntNow(accountId: string, huntSlug: string, huntName: string): void {
+    const rt = this.runtimeMap.get(accountId);
+    const view = this.views.get(accountId);
+    if (!rt || !view) return;
+    if (rt.automationRuntime.phase !== 'idle') {
+      pushLog(rt, 'warn', 'Aguarde a ação atual terminar antes de trocar de hunt.');
+      this.broadcastState();
+      return;
+    }
+
+    const slug = huntSlug.trim();
+    const name = (huntName || slug).trim();
+    if (!slug) return;
+
+    rt.automationRuntime.phase = 'returning';
+    const msg = `[Script WS] Trocando hunt para ${name} (${slug})...`;
+    pushLog(rt, 'action', msg);
+    this.options.logger?.info(`route:${accountId}`, msg);
+    view.webContents.send('game:execute-recovery-plan', [
+      { type: 'RETURN_TO_HUNT', huntName: name, huntSlug: slug }
+    ] satisfies RecoveryStep[]);
+    this.broadcastState();
+  }
+
   public registerIpcHandlers(onQuitRequested: () => void): void {
     ipcMain.on('game:pokemon-inspected', (event, payload: { sheet: ParsedPokemonSheet }) => {
       const accountId = this.findAccountIdByWebContentsId(event.sender.id);
@@ -751,6 +856,20 @@ export class WindowManager {
         try {
           rt.config = this.store.updateAccount(accountId, {
             manualLevel: partial.trainerLevel
+          });
+        } catch {
+          // ignore
+        }
+      }
+
+      if (
+        partial.activePokemon?.types &&
+        partial.activePokemon.types.length > 0 &&
+        partial.activePokemon.types.join('/') !== rt.config.activePokemonTypes.join('/')
+      ) {
+        try {
+          rt.config = this.store.updateAccount(accountId, {
+            activePokemonTypes: partial.activePokemon.types
           });
         } catch {
           // ignore
@@ -995,6 +1114,120 @@ export class WindowManager {
       }
       return this.getAppState();
     });
+
+    ipcMain.handle(
+      'shell:start-script-route',
+      (
+        e,
+        accountId: string,
+        routeId: ScriptRouteId,
+        options?: { autoScaleEnabled?: boolean; targetStoneType?: PokemonType | null }
+      ) => {
+        assertShellSender(e);
+        const rt = this.runtimeMap.get(accountId);
+        if (!rt) return this.getAppState();
+        const cfg = this.store.getConfig();
+        const targetStoneType = options?.targetStoneType ?? null;
+        const plan = generateRouteById(routeId, {
+          account: rt,
+          novatoMedianLevel: cfg.settings.novatoMedianLevel,
+          targetStoneType
+        });
+        if (!plan) return this.getAppState();
+        if (!plan.unlocked) {
+          pushLog(rt, 'warn', plan.lockReason ?? 'Rota ainda bloqueada para o nível atual.');
+          this.broadcastState();
+          return this.getAppState();
+        }
+
+        rt.automationRuntime.routeRuntime = createStartedRouteRuntime({
+          plan,
+          autoScaleEnabled: options?.autoScaleEnabled !== false,
+          targetStoneType,
+          now: Date.now()
+        });
+        pushLog(rt, 'action', `Rota Script ativada: ${plan.name}.`);
+        this.broadcastState();
+        this.runRouteTickForAccount(accountId, false);
+        return this.getAppState();
+      }
+    );
+
+    ipcMain.handle('shell:stop-script-route', (e, accountId: string) => {
+      assertShellSender(e);
+      const rt = this.runtimeMap.get(accountId);
+      if (rt) {
+        const prevName = rt.automationRuntime.routeRuntime.activeRouteName;
+        rt.automationRuntime.routeRuntime = createInitialRouteRuntime();
+        if (prevName) {
+          pushLog(rt, 'info', `Rota Script parada: ${prevName}.`);
+        }
+        this.broadcastState();
+      }
+      return this.getAppState();
+    });
+
+    ipcMain.handle('shell:advance-script-route', (e, accountId: string) => {
+      assertShellSender(e);
+      this.runRouteTickForAccount(accountId, true);
+      return this.getAppState();
+    });
+
+    ipcMain.handle(
+      'shell:select-hunt-now',
+      (e, accountId: string, huntSlug: string, huntName: string) => {
+        assertShellSender(e);
+        this.jumpToHuntNow(accountId, String(huntSlug || ''), String(huntName || ''));
+        return this.getAppState();
+      }
+    );
+
+    ipcMain.handle(
+      'shell:apply-route-preset',
+      (e, accountId: string, routeId: ScriptRouteId, targetStoneType?: PokemonType | null) => {
+        assertShellSender(e);
+        const rt = this.runtimeMap.get(accountId);
+        if (!rt) return this.getAppState();
+        const cfg = this.store.getConfig();
+        const plan = generateRouteById(routeId, {
+          account: rt,
+          novatoMedianLevel: cfg.settings.novatoMedianLevel,
+          targetStoneType: targetStoneType ?? null
+        });
+        if (!plan) return this.getAppState();
+
+        const recMap = new Map(plan.recommendedItems.map((i) => [i.itemId, i]));
+        const nextItems = rt.config.automation.items.map((rule) => {
+          const rec = recMap.get(rule.itemId);
+          if (rec) {
+            return {
+              ...rule,
+              enabled: true,
+              minStock: rec.minStock,
+              targetStock: rec.targetStock
+            };
+          }
+          return { ...rule, enabled: false };
+        });
+
+        const updated = this.store.updateAccount(accountId, {
+          automation: {
+            ...rt.config.automation,
+            autoRecoverEnabled: true,
+            autoBuyEnabled: true,
+            items: nextItems
+          }
+        });
+        rt.config = updated;
+        pushLog(
+          rt,
+          'action',
+          `Kit de suprimentos aplicado para "${plan.name}" (limites de Gold preservados).`
+        );
+        this.broadcastState();
+        return this.getAppState();
+      }
+    );
 
     ipcMain.handle(
       'shell:inspect-manual-pokemon',

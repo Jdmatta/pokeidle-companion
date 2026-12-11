@@ -70,7 +70,8 @@ function sanitizeAiConfig(raw: unknown, hasSecret: boolean): CoachAiConfig {
     provider,
     model,
     ollamaUrl,
-    hasApiKey: hasSecret
+    hasApiKey: hasSecret,
+    webResearchEnabled: typeof obj.webResearchEnabled === 'boolean' ? obj.webResearchEnabled : true
   };
 }
 
@@ -149,7 +150,8 @@ export function createDefaultConfig(): PersistedConfig {
         provider: 'local',
         model: DEFAULT_AI_MODELS.local,
         ollamaUrl: DEFAULT_OLLAMA_URL,
-        hasApiKey: false
+        hasApiKey: false,
+        webResearchEnabled: true
       },
       liveViewer: {
         compactMode: true,
