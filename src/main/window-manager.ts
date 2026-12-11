@@ -7,18 +7,25 @@ import {
 } from 'electron';
 import path from 'node:path';
 import {
+  createInitialAutomationRuntime,
+  evaluateRecoveryTrigger
+} from '../core/automation/recovery-machine';
+import {
+  AccountAutomationConfig,
   AccountConfig,
   AccountRuntimeState,
   AccountTelemetry,
   AppSettings,
   AppState,
+  AutomationLogEntry,
   ParsedPokemonSheet,
-  ShellLayout
+  ShellLayout,
+  ThemeMode
 } from '../core/types';
 import { AppStore } from './store';
 
 export const TOP_BAR_HEIGHT = 48;
-export const DRAWER_WIDTH = 364;
+export const DRAWER_WIDTH = 372;
 
 const ALLOWED_ORIGINS = new Set([
   'pokeidle.io',
@@ -54,6 +61,8 @@ function isAllowedNavigationUrl(rawUrl: string): boolean {
 function emptyTelemetry(): AccountTelemetry {
   return {
     trainerLevel: null,
+    currentGold: null,
+    inventory: {},
     huntName: null,
     huntLevel: null,
     xpPerHour: null,
@@ -67,6 +76,20 @@ function emptyTelemetry(): AccountTelemetry {
     shiniesCaughtSession: null,
     updatedAt: 0
   };
+}
+
+function pushLog(
+  rt: AccountRuntimeState,
+  level: AutomationLogEntry['level'],
+  message: string
+): void {
+  const entry: AutomationLogEntry = {
+    id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: Date.now(),
+    level,
+    message
+  };
+  rt.automationRuntime.logs = [entry, ...rt.automationRuntime.logs].slice(0, 25);
 }
 
 export class WindowManager {
@@ -98,6 +121,7 @@ export class WindowManager {
       this.runtimeMap.set(acc.id, {
         config: acc,
         telemetry: emptyTelemetry(),
+        automationRuntime: createInitialAutomationRuntime(),
         lastPokemon: null,
         pokemonHistory: [],
         status: 'idle',
@@ -113,21 +137,39 @@ export class WindowManager {
     this.isQuitting = quitting;
   }
 
+  private applyWindowTheme(theme: ThemeMode): void {
+    if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
+    const isDark = theme === 'dark';
+    this.mainWindow.setBackgroundColor(isDark ? '#111110' : '#ffffff');
+    try {
+      this.mainWindow.setTitleBarOverlay({
+        color: isDark ? '#111110' : '#ffffff',
+        symbolColor: isDark ? '#f4f4f0' : '#161615',
+        height: TOP_BAR_HEIGHT
+      });
+    } catch {
+      // ignore on platforms without titleBarOverlay support
+    }
+  }
+
   public createMainWindow(hidden = false): BrowserWindow {
+    const theme = this.store.getConfig().settings.theme;
+    const isDark = theme === 'dark';
+
     const win = new BrowserWindow({
       width: 1380,
       height: 860,
       minWidth: 1040,
       minHeight: 680,
       show: !hidden,
-      backgroundColor: '#ffffff',
+      backgroundColor: isDark ? '#111110' : '#ffffff',
       icon: this.options.iconPath,
       title: 'PokeIdle Companion',
       autoHideMenuBar: true,
       titleBarStyle: 'hidden',
       titleBarOverlay: {
-        color: '#ffffff',
-        symbolColor: '#161615',
+        color: isDark ? '#111110' : '#ffffff',
+        symbolColor: isDark ? '#f4f4f0' : '#161615',
         height: TOP_BAR_HEIGHT
       },
       webPreferences: {
@@ -170,7 +212,6 @@ export class WindowManager {
       void win.loadFile(this.options.rendererHtmlPath);
     }
 
-    // Spawn views for all configured accounts immediately so background hunting starts
     if (!hidden) {
       for (const acc of this.store.getConfig().accounts) {
         this.ensureAccountView(acc);
@@ -205,6 +246,7 @@ export class WindowManager {
         rt ?? {
           config: acc,
           telemetry: emptyTelemetry(),
+          automationRuntime: createInitialAutomationRuntime(),
           lastPokemon: null,
           pokemonHistory: [],
           status: 'idle' as const,
@@ -268,7 +310,10 @@ export class WindowManager {
     });
 
     view.webContents.setWindowOpenHandler(({ url }) => {
-      if (isAllowedNavigationUrl(url) && /accounts\.google\.com|discord\.com|twitch\.tv|kick\.com/i.test(url)) {
+      if (
+        isAllowedNavigationUrl(url) &&
+        /accounts\.google\.com|discord\.com|twitch\.tv|kick\.com/i.test(url)
+      ) {
         return { action: 'allow' };
       }
       if (url.startsWith('https://') || url.startsWith('http://')) {
@@ -320,6 +365,60 @@ export class WindowManager {
     }
   }
 
+  private maybeRunRecovery(accountId: string, forceManual = false): void {
+    const rt = this.runtimeMap.get(accountId);
+    const view = this.views.get(accountId);
+    if (!rt || !view) return;
+
+    const decision = evaluateRecoveryTrigger({
+      now: Date.now(),
+      inPokemonCenter: forceManual ? true : rt.telemetry.inPokemonCenter,
+      currentGold: rt.telemetry.currentGold,
+      inventory: rt.telemetry.inventory,
+      config: forceManual
+        ? { ...rt.config.automation, autoRecoverEnabled: true }
+        : rt.config.automation,
+      runtime: forceManual
+        ? { ...rt.automationRuntime, lastRunAt: 0, phase: 'idle' }
+        : rt.automationRuntime
+    });
+
+    if (decision.reason === 'death_loop_paused') {
+      rt.automationRuntime.phase = 'paused_loop';
+      rt.automationRuntime.recentDeathTimestamps = decision.recentDeaths;
+      pushLog(rt, 'warn', decision.skippedReasons[0] ?? 'Loop de mortes detectado — automação pausada.');
+      if (this.store.getConfig().settings.alertNotifications && Notification.isSupported()) {
+        new Notification({
+          title: `${rt.config.name}: Automação pausada (loop de mortes)`,
+          body: 'Muitas mortes seguidas em 5 min. Verifique sua hunt ou poções antes de reativar.'
+        }).show();
+      }
+      this.broadcastState();
+      return;
+    }
+
+    if (!decision.shouldRun || decision.steps.length === 0) {
+      return;
+    }
+
+    rt.automationRuntime.phase = 'healing';
+    rt.automationRuntime.lastRunAt = Date.now();
+    if (!forceManual) {
+      rt.automationRuntime.recentDeathTimestamps = decision.recentDeaths;
+    }
+    for (const note of decision.skippedReasons) {
+      pushLog(rt, 'info', note);
+    }
+    pushLog(
+      rt,
+      'action',
+      `Ciclo iniciado (${decision.steps.length} etapa${decision.steps.length > 1 ? 's' : ''}, orçamento previsto: ${decision.totalPlannedGold.toLocaleString('pt-BR')} Coins).`
+    );
+
+    view.webContents.send('game:execute-recovery-plan', decision.steps);
+    this.broadcastState();
+  }
+
   public registerIpcHandlers(onQuitRequested: () => void): void {
     ipcMain.on('game:pokemon-inspected', (event, payload: { sheet: ParsedPokemonSheet }) => {
       const accountId = this.findAccountIdByWebContentsId(event.sender.id);
@@ -358,7 +457,19 @@ export class WindowManager {
       if (!rt) return;
 
       const prevStatus = rt.status;
-      rt.telemetry = { ...rt.telemetry, ...partial, updatedAt: Date.now() };
+      rt.telemetry = {
+        ...rt.telemetry,
+        ...partial,
+        inventory: partial.inventory
+          ? { ...rt.telemetry.inventory, ...partial.inventory }
+          : rt.telemetry.inventory,
+        updatedAt: Date.now()
+      };
+
+      if (partial.huntName && !partial.inPokemonCenter) {
+        rt.automationRuntime.lastKnownHunt = partial.huntName;
+      }
+
       if (partial.trainerLevel && partial.trainerLevel !== rt.config.manualLevel) {
         try {
           rt.config = this.store.updateAccount(accountId, {
@@ -388,12 +499,47 @@ export class WindowManager {
           body:
             rt.status === 'disconnected'
               ? 'Sessão pausada — clique para reconectar antes dos 90s.'
-              : 'Seu time caiu e voltou ao Centro Pokémon.'
+              : rt.config.automation.autoRecoverEnabled
+                ? 'Time caiu no Centro Pokémon — iniciando recuperação automática.'
+                : 'Seu time caiu e voltou ao Centro Pokémon.'
         }).show();
+      }
+
+      if (rt.status === 'center' && rt.config.automation.autoRecoverEnabled) {
+        this.maybeRunRecovery(accountId, false);
       }
 
       this.broadcastState();
     });
+
+    ipcMain.on(
+      'game:automation-log',
+      (event, payload: { level: AutomationLogEntry['level']; message: string }) => {
+        const accountId = this.findAccountIdByWebContentsId(event.sender.id);
+        if (!accountId || !payload?.message) return;
+        const rt = this.runtimeMap.get(accountId);
+        if (!rt) return;
+        pushLog(rt, payload.level, payload.message);
+        this.broadcastState();
+      }
+    );
+
+    ipcMain.on(
+      'game:automation-done',
+      (event, payload: { ok: boolean; spentGold: number }) => {
+        const accountId = this.findAccountIdByWebContentsId(event.sender.id);
+        if (!accountId) return;
+        const rt = this.runtimeMap.get(accountId);
+        if (!rt) return;
+        rt.automationRuntime.phase = 'idle';
+        if (payload?.ok) {
+          rt.automationRuntime.recoveriesCount += 1;
+          rt.automationRuntime.goldSpentSession += Math.max(0, payload.spentGold || 0);
+          pushLog(rt, 'info', 'Ciclo de recuperação concluído.');
+        }
+        this.broadcastState();
+      }
+    );
 
     ipcMain.on('game:dom-snapshot-reply', (event, data) => {
       const resolver = this.pendingDiagResolvers.get(event.sender.id);
@@ -403,25 +549,38 @@ export class WindowManager {
       }
     });
 
-    ipcMain.handle('shell:get-state', () => this.getAppState());
+    const assertShellSender = (event: Electron.IpcMainInvokeEvent): void => {
+      if (!this.mainWindow || event.sender.id !== this.mainWindow.webContents.id) {
+        throw new Error('Unauthorized IPC sender');
+      }
+    };
 
-    ipcMain.handle('shell:set-layout', (_e, patch: Partial<ShellLayout>) => {
+    ipcMain.handle('shell:get-state', (e) => {
+      assertShellSender(e);
+      return this.getAppState();
+    });
+
+    ipcMain.handle('shell:set-layout', (e, patch: Partial<ShellLayout>) => {
+      assertShellSender(e);
       this.layout = { ...this.layout, ...patch };
       this.updateViewBounds();
       this.broadcastState();
       return this.layout;
     });
 
-    ipcMain.handle('shell:set-modal-overlay', (_e, open: boolean) => {
+    ipcMain.handle('shell:set-modal-overlay', (e, open: boolean) => {
+      assertShellSender(e);
       this.modalOverlayOpen = Boolean(open);
       this.updateViewBounds();
     });
 
-    ipcMain.handle('shell:add-account', (_e, name?: string) => {
+    ipcMain.handle('shell:add-account', (e, name?: string) => {
+      assertShellSender(e);
       const acc = this.store.addAccount(name);
       this.runtimeMap.set(acc.id, {
         config: acc,
         telemetry: emptyTelemetry(),
+        automationRuntime: createInitialAutomationRuntime(),
         lastPokemon: null,
         pokemonHistory: [],
         status: 'idle',
@@ -434,7 +593,8 @@ export class WindowManager {
       return this.getAppState();
     });
 
-    ipcMain.handle('shell:rename-account', (_e, id: string, name: string) => {
+    ipcMain.handle('shell:rename-account', (e, id: string, name: string) => {
+      assertShellSender(e);
       const updated = this.store.updateAccount(id, { name });
       const rt = this.runtimeMap.get(id);
       if (rt) rt.config = updated;
@@ -442,7 +602,8 @@ export class WindowManager {
       return this.getAppState();
     });
 
-    ipcMain.handle('shell:remove-account', (_e, id: string) => {
+    ipcMain.handle('shell:remove-account', (e, id: string) => {
+      assertShellSender(e);
       const nextCfg = this.store.removeAccount(id);
       const view = this.views.get(id);
       if (view) {
@@ -461,12 +622,14 @@ export class WindowManager {
       return this.getAppState();
     });
 
-    ipcMain.handle('shell:reload-account', (_e, id: string) => {
+    ipcMain.handle('shell:reload-account', (e, id: string) => {
+      assertShellSender(e);
       const view = this.views.get(id);
       if (view) view.webContents.reload();
     });
 
-    ipcMain.handle('shell:update-account', (_e, id: string, patch: Partial<AccountConfig>) => {
+    ipcMain.handle('shell:update-account', (e, id: string, patch: Partial<AccountConfig>) => {
+      assertShellSender(e);
       const updated = this.store.updateAccount(id, patch);
       const rt = this.runtimeMap.get(id);
       if (rt) rt.config = updated;
@@ -475,8 +638,44 @@ export class WindowManager {
     });
 
     ipcMain.handle(
+      'shell:update-automation',
+      (e, accountId: string, patch: Partial<AccountAutomationConfig>) => {
+        assertShellSender(e);
+        const rt = this.runtimeMap.get(accountId);
+        if (!rt) return this.getAppState();
+        const nextAuto: AccountAutomationConfig = {
+          ...rt.config.automation,
+          ...patch
+        };
+        const updated = this.store.updateAccount(accountId, { automation: nextAuto });
+        rt.config = updated;
+        this.broadcastState();
+        return this.getAppState();
+      }
+    );
+
+    ipcMain.handle('shell:trigger-manual-recovery', (e, accountId: string) => {
+      assertShellSender(e);
+      this.maybeRunRecovery(accountId, true);
+      return this.getAppState();
+    });
+
+    ipcMain.handle('shell:reset-death-loop', (e, accountId: string) => {
+      assertShellSender(e);
+      const rt = this.runtimeMap.get(accountId);
+      if (rt) {
+        rt.automationRuntime.phase = 'idle';
+        rt.automationRuntime.recentDeathTimestamps = [];
+        pushLog(rt, 'info', 'Trava anti-loop rearmada manualmente.');
+        this.broadcastState();
+      }
+      return this.getAppState();
+    });
+
+    ipcMain.handle(
       'shell:inspect-manual-pokemon',
-      (_e, accountId: string, sheet: ParsedPokemonSheet) => {
+      (e, accountId: string, sheet: ParsedPokemonSheet) => {
+        assertShellSender(e);
         const rt = this.runtimeMap.get(accountId);
         if (rt) {
           rt.lastPokemon = sheet;
@@ -487,10 +686,14 @@ export class WindowManager {
       }
     );
 
-    ipcMain.handle('shell:update-settings', (_e, patch: Partial<AppSettings>) => {
-      const prevUrl = this.store.getConfig().settings.pokeidleUrl;
+    ipcMain.handle('shell:update-settings', (e, patch: Partial<AppSettings>) => {
+      assertShellSender(e);
+      const prev = this.store.getConfig().settings;
       const next = this.store.updateSettings(patch);
-      if (next.pokeidleUrl !== prevUrl) {
+      if (next.theme !== prev.theme) {
+        this.applyWindowTheme(next.theme);
+      }
+      if (next.pokeidleUrl !== prev.pokeidleUrl && isAllowedNavigationUrl(next.pokeidleUrl)) {
         for (const view of this.views.values()) {
           void view.webContents.loadURL(next.pokeidleUrl);
         }
@@ -499,13 +702,15 @@ export class WindowManager {
       return this.getAppState();
     });
 
-    ipcMain.handle('shell:copy-text', async (_e, text: string) => {
+    ipcMain.handle('shell:copy-text', async (e, text: string) => {
+      assertShellSender(e);
       const { clipboard } = await import('electron');
       clipboard.writeText(String(text ?? ''));
       return true;
     });
 
-    ipcMain.handle('shell:request-diagnostics', async (_e, accountId: string) => {
+    ipcMain.handle('shell:request-diagnostics', async (e, accountId: string) => {
+      assertShellSender(e);
       const view = this.views.get(accountId);
       if (!view) return null;
       const wcId = view.webContents.id;
@@ -525,7 +730,8 @@ export class WindowManager {
       });
     });
 
-    ipcMain.handle('shell:quit-app', () => {
+    ipcMain.handle('shell:quit-app', (e) => {
+      assertShellSender(e);
       onQuitRequested();
     });
   }

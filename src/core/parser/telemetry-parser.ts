@@ -1,4 +1,4 @@
-import { AccountTelemetry } from '../types';
+import { AccountTelemetry, InventorySnapshot, NpcItemId } from '../types';
 import { findSeasonalTypeByDayName } from '../wiki/types';
 
 function parseCompactNumber(raw: string): number | null {
@@ -30,14 +30,27 @@ function parseCompactNumber(raw: string): number | null {
   return Math.round(base * mult);
 }
 
+const INVENTORY_PATTERNS: ReadonlyArray<[NpcItemId, RegExp]> = [
+  ['small_potion', /Small\s*Potion[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['great_potion', /Great\s*Potion[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['ultra_potion', /Ultra\s*Potion[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['hyper_potion', /Hyper\s*Potion[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['ultimate_potion', /Ultimate\s*Potion[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['golden_potion', /Golden\s*Potion[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['max_revive', /Max\s*Revive[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['revive', /(?<!Max\s)Revive[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['poke_ball', /Poke\s*Ball[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['great_ball', /Great\s*Ball[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['super_ball', /Super\s*Ball[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['ultra_ball', /Ultra\s*Ball[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i]
+];
+
 export function parseGameHudText(rawText: string): Partial<AccountTelemetry> {
   if (!rawText || typeof rawText !== 'string') return {};
-  const text = rawText.slice(0, 20_000);
+  const text = rawText.slice(0, 24_000);
   const out: Partial<AccountTelemetry> = { updatedAt: Date.now() };
 
-  if (/Conta aberta em outro lugar/i.test(text)) {
-    out.disconnected = true;
-  } else if (/Jogar aqui|Reconectar/i.test(text)) {
+  if (/Conta aberta em outro lugar/i.test(text) || /Jogar aqui|Reconectar/i.test(text)) {
     out.disconnected = true;
   } else {
     out.disconnected = false;
@@ -57,7 +70,35 @@ export function parseGameHudText(rawText: string): Partial<AccountTelemetry> {
     }
   }
 
-  const huntMatch = text.match(/Hunt\s*[:\-]?\s*([^\n\r(]+?)(?:\s*\((?:Nv|Lv)\.?\s*([\d.]+)\))?(?:\r?\n|$)/i);
+  const goldMatch =
+    text.match(/(?:Coins|Ouro|Gold)\s*[:=]\s*([\d.,]+\s*[KMBT]?)(?!\/h)/i) ??
+    text.match(/🪙\s*([\d.,]+\s*[KMBT]?)(?!\/h)/i);
+  if (goldMatch) {
+    const parsedGold = parseCompactNumber(goldMatch[1]);
+    if (parsedGold !== null && parsedGold >= 0) {
+      out.currentGold = parsedGold;
+    }
+  }
+
+  const inv: InventorySnapshot = {};
+  let hasInv = false;
+  for (const [itemId, regex] of INVENTORY_PATTERNS) {
+    const m = text.match(regex);
+    if (m) {
+      const qty = parseCompactNumber(m[1]);
+      if (qty !== null && qty >= 0 && qty <= 999_999) {
+        inv[itemId] = qty;
+        hasInv = true;
+      }
+    }
+  }
+  if (hasInv) {
+    out.inventory = inv;
+  }
+
+  const huntMatch = text.match(
+    /Hunt\s*[:\-]?\s*([^\n\r(]+?)(?:\s*\((?:Nv|Lv)\.?\s*([\d.]+)\))?(?:\r?\n|$)/i
+  );
   if (huntMatch) {
     out.huntName = huntMatch[1].trim();
     if (huntMatch[2]) {
@@ -70,9 +111,9 @@ export function parseGameHudText(rawText: string): Partial<AccountTelemetry> {
     out.xpPerHour = parseCompactNumber(xpMatch[1]);
   }
 
-  const goldMatch = text.match(/(?:Gold|Ouro|Coins)\/h\s*[:=]?\s*([\d.,]+\s*[KMBT]?)/i);
-  if (goldMatch) {
-    out.goldPerHour = parseCompactNumber(goldMatch[1]);
+  const goldPerHourMatch = text.match(/(?:Gold|Ouro|Coins)\/h\s*[:=]?\s*([\d.,]+\s*[KMBT]?)/i);
+  if (goldPerHourMatch) {
+    out.goldPerHour = parseCompactNumber(goldPerHourMatch[1]);
   }
 
   const killsMatch = text.match(/(?:Abates|Kills)\/h\s*[:=]?\s*([\d.,]+\s*[KMBT]?)/i);

@@ -70,4 +70,43 @@ describe('Atomic Local Store', () => {
     expect(recovered.accounts).toHaveLength(1);
     expect(fs.existsSync(`${filePath}.corrupt.bak`)).toBe(true);
   });
+
+  it('persists dark mode theme and sanitized per-account automation budgets', () => {
+    const filePath = makeTempConfigPath();
+    const store = createStore(filePath);
+    const cfg = store.load();
+    const accId = cfg.accounts[0].id;
+
+    expect(cfg.settings.theme).toBe('light');
+    store.updateSettings({ theme: 'dark' });
+    store.updateAccount(accId, {
+      automation: {
+        ...cfg.accounts[0].automation,
+        autoRecoverEnabled: true,
+        autoBuyEnabled: true,
+        pinnedHuntName: 'Rota 22',
+        maxGoldToSpend: 25000,
+        minGoldToKeep: 10000,
+        maxDeathsIn5Min: 99, // should clamp to 20
+        items: [
+          { itemId: 'great_potion', enabled: true, minStock: 10, targetStock: 50000 }, // clamps to 9999
+          { itemId: 'revive', enabled: true, minStock: 2, targetStock: 8 }
+        ]
+      }
+    });
+
+    const reloaded = createStore(filePath).load();
+    expect(reloaded.settings.theme).toBe('dark');
+    store.updateSettings({ pokeidleUrl: 'javascript:alert(1)' });
+    expect(store.getConfig().settings.pokeidleUrl).toBe('https://pokeidle.io');
+    const auto = reloaded.accounts[0].automation;
+    expect(auto.autoRecoverEnabled).toBe(true);
+    expect(auto.autoBuyEnabled).toBe(true);
+    expect(auto.pinnedHuntName).toBe('Rota 22');
+    expect(auto.maxGoldToSpend).toBe(25000);
+    expect(auto.minGoldToKeep).toBe(10000);
+    expect(auto.maxDeathsIn5Min).toBe(20);
+    expect(auto.items.find((i) => i.itemId === 'great_potion')?.targetStock).toBe(9999);
+    expect(auto.items.find((i) => i.itemId === 'revive')?.targetStock).toBe(8);
+  });
 });

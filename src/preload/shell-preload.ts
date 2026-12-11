@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
+  AccountAutomationConfig,
   AccountConfig,
   AppSettings,
   AppState,
@@ -24,6 +25,12 @@ export interface PokeIdleShellApi {
   removeAccount: (id: string) => Promise<AppState>;
   reloadAccount: (id: string) => Promise<void>;
   updateAccountManual: (id: string, patch: Partial<AccountConfig>) => Promise<AppState>;
+  updateAutomation: (
+    accountId: string,
+    patch: Partial<AccountAutomationConfig>
+  ) => Promise<AppState>;
+  triggerManualRecovery: (accountId: string) => Promise<AppState>;
+  resetDeathLoop: (accountId: string) => Promise<AppState>;
   inspectManualPokemon: (accountId: string, sheet: ParsedPokemonSheet) => Promise<AppState>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppState>;
   copyText: (text: string) => Promise<boolean>;
@@ -44,6 +51,11 @@ const api: PokeIdleShellApi = {
   removeAccount: (id) => ipcRenderer.invoke('shell:remove-account', id),
   reloadAccount: (id) => ipcRenderer.invoke('shell:reload-account', id),
   updateAccountManual: (id, patch) => ipcRenderer.invoke('shell:update-account', id, patch),
+  updateAutomation: (accountId, patch) =>
+    ipcRenderer.invoke('shell:update-automation', accountId, patch),
+  triggerManualRecovery: (accountId) =>
+    ipcRenderer.invoke('shell:trigger-manual-recovery', accountId),
+  resetDeathLoop: (accountId) => ipcRenderer.invoke('shell:reset-death-loop', accountId),
   inspectManualPokemon: (accountId, sheet) =>
     ipcRenderer.invoke('shell:inspect-manual-pokemon', accountId, sheet),
   updateSettings: (patch) => ipcRenderer.invoke('shell:update-settings', patch),

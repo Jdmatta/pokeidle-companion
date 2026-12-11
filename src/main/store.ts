@@ -1,9 +1,65 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { AccountConfig, AppSettings, MAX_ACCOUNTS, PersistedConfig } from '../core/types';
+import { createDefaultAutomationConfig, NPC_CATALOG_MAP } from '../core/automation/restock-planner';
+import {
+  AccountAutomationConfig,
+  AccountConfig,
+  AppSettings,
+  MAX_ACCOUNTS,
+  PersistedConfig,
+  RestockItemRule
+} from '../core/types';
 import { NOVATO_SHIELD_DEFAULT_MEDIAN } from '../core/wiki/types';
 
 export { MAX_ACCOUNTS };
+
+function sanitizeAutomation(raw: unknown): AccountAutomationConfig {
+  const def = createDefaultAutomationConfig();
+  if (!raw || typeof raw !== 'object') return def;
+  const obj = raw as Partial<AccountAutomationConfig>;
+
+  const rawItems = Array.isArray(obj.items) ? obj.items : [];
+  const byId = new Map<string, RestockItemRule>();
+  for (const r of rawItems) {
+    if (r && typeof r.itemId === 'string' && r.itemId in NPC_CATALOG_MAP) {
+      const minStock =
+        typeof r.minStock === 'number' && Number.isFinite(r.minStock) && r.minStock >= 0
+          ? Math.min(9999, Math.floor(r.minStock))
+          : 0;
+      const targetStock =
+        typeof r.targetStock === 'number' && Number.isFinite(r.targetStock) && r.targetStock >= minStock
+          ? Math.min(9999, Math.floor(r.targetStock))
+          : minStock;
+      byId.set(r.itemId, {
+        itemId: r.itemId,
+        enabled: Boolean(r.enabled),
+        minStock,
+        targetStock
+      });
+    }
+  }
+
+  const mergedItems = def.items.map((fallbackItem) => byId.get(fallbackItem.itemId) ?? fallbackItem);
+
+  return {
+    autoRecoverEnabled: Boolean(obj.autoRecoverEnabled),
+    autoBuyEnabled: Boolean(obj.autoBuyEnabled),
+    pinnedHuntName: typeof obj.pinnedHuntName === 'string' ? obj.pinnedHuntName.slice(0, 80) : '',
+    maxGoldToSpend:
+      typeof obj.maxGoldToSpend === 'number' && Number.isFinite(obj.maxGoldToSpend) && obj.maxGoldToSpend >= 0
+        ? Math.floor(obj.maxGoldToSpend)
+        : def.maxGoldToSpend,
+    minGoldToKeep:
+      typeof obj.minGoldToKeep === 'number' && Number.isFinite(obj.minGoldToKeep) && obj.minGoldToKeep >= 0
+        ? Math.floor(obj.minGoldToKeep)
+        : def.minGoldToKeep,
+    maxDeathsIn5Min:
+      typeof obj.maxDeathsIn5Min === 'number' && Number.isFinite(obj.maxDeathsIn5Min) && obj.maxDeathsIn5Min >= 1
+        ? Math.min(20, Math.floor(obj.maxDeathsIn5Min))
+        : def.maxDeathsIn5Min,
+    items: mergedItems
+  };
+}
 
 export function createDefaultConfig(): PersistedConfig {
   return {
@@ -13,11 +69,13 @@ export function createDefaultConfig(): PersistedConfig {
         name: 'Conta 1 (Main)',
         manualLevel: 10,
         hasVip: true,
-        activePokemonTypes: ['FIRE']
+        activePokemonTypes: ['FIRE'],
+        automation: createDefaultAutomationConfig()
       }
     ],
     settings: {
       pokeidleUrl: process.env.POKEIDLE_URL || 'https://pokeidle.io',
+      theme: 'light',
       minimizeToTray: true,
       alertNotifications: true,
       novatoMedianLevel: NOVATO_SHIELD_DEFAULT_MEDIAN
@@ -42,7 +100,8 @@ function sanitizeConfig(raw: unknown): PersistedConfig {
           ? Math.floor(a.manualLevel)
           : 10,
       hasVip: Boolean(a.hasVip),
-      activePokemonTypes: Array.isArray(a.activePokemonTypes) ? a.activePokemonTypes.slice(0, 2) : ['NORMAL']
+      activePokemonTypes: Array.isArray(a.activePokemonTypes) ? a.activePokemonTypes.slice(0, 2) : ['NORMAL'],
+      automation: sanitizeAutomation((a as Partial<AccountConfig>).automation)
     }));
 
   const accounts = validAccounts.length > 0 ? validAccounts : fallback.accounts;
@@ -55,6 +114,7 @@ function sanitizeConfig(raw: unknown): PersistedConfig {
         typeof s.pokeidleUrl === 'string' && s.pokeidleUrl.startsWith('http')
           ? s.pokeidleUrl
           : fallback.settings.pokeidleUrl,
+      theme: s.theme === 'dark' ? 'dark' : 'light',
       minimizeToTray: typeof s.minimizeToTray === 'boolean' ? s.minimizeToTray : fallback.settings.minimizeToTray,
       alertNotifications:
         typeof s.alertNotifications === 'boolean' ? s.alertNotifications : fallback.settings.alertNotifications,
@@ -123,7 +183,8 @@ export function createStore(filePath: string) {
       name: (name && name.trim()) || `Conta ${n}`,
       manualLevel: 1,
       hasVip: false,
-      activePokemonTypes: ['NORMAL']
+      activePokemonTypes: ['NORMAL'],
+      automation: createDefaultAutomationConfig()
     };
 
     save({
@@ -155,7 +216,8 @@ export function createStore(filePath: string) {
       updated = {
         ...acc,
         ...patch,
-        id: acc.id
+        id: acc.id,
+        automation: patch.automation ? sanitizeAutomation(patch.automation) : acc.automation
       };
       return updated;
     });
@@ -172,9 +234,25 @@ export function createStore(filePath: string) {
   }
 
   function updateSettings(patch: Partial<AppSettings>): AppSettings {
-    const nextSettings: AppSettings = {
+    const merged: AppSettings = {
       ...current.settings,
       ...patch
+    };
+    const nextSettings: AppSettings = {
+      pokeidleUrl:
+        typeof merged.pokeidleUrl === 'string' &&
+        /^https?:\/\//i.test(merged.pokeidleUrl.trim())
+          ? merged.pokeidleUrl.trim()
+          : current.settings.pokeidleUrl,
+      theme: merged.theme === 'dark' ? 'dark' : 'light',
+      minimizeToTray: Boolean(merged.minimizeToTray),
+      alertNotifications: Boolean(merged.alertNotifications),
+      novatoMedianLevel:
+        typeof merged.novatoMedianLevel === 'number' &&
+        Number.isFinite(merged.novatoMedianLevel) &&
+        merged.novatoMedianLevel >= 1
+          ? Math.floor(merged.novatoMedianLevel)
+          : current.settings.novatoMedianLevel
     };
     save({
       ...current,

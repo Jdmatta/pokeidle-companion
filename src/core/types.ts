@@ -1,5 +1,7 @@
 export const MAX_ACCOUNTS = 4;
 
+export type ThemeMode = 'light' | 'dark';
+
 export type PokemonType =
   | 'NORMAL'
   | 'FIRE'
@@ -97,8 +99,62 @@ export interface PokemonAnalysis {
   speedInfo: PokemonSpeedInfo | null;
 }
 
+export type NpcItemId =
+  | 'small_potion'
+  | 'great_potion'
+  | 'ultra_potion'
+  | 'hyper_potion'
+  | 'ultimate_potion'
+  | 'golden_potion'
+  | 'revive'
+  | 'max_revive'
+  | 'poke_ball'
+  | 'great_ball'
+  | 'super_ball'
+  | 'ultra_ball';
+
+export type NpcItemCategory = 'potion' | 'revive' | 'ball';
+
+export interface RestockItemRule {
+  itemId: NpcItemId;
+  enabled: boolean;
+  minStock: number;
+  targetStock: number;
+}
+
+export interface AccountAutomationConfig {
+  autoRecoverEnabled: boolean;
+  autoBuyEnabled: boolean;
+  pinnedHuntName: string;
+  maxGoldToSpend: number;
+  minGoldToKeep: number;
+  maxDeathsIn5Min: number;
+  items: RestockItemRule[];
+}
+
+export interface AutomationLogEntry {
+  id: string;
+  timestamp: number;
+  level: 'info' | 'action' | 'warn' | 'error';
+  message: string;
+}
+
+export interface AccountAutomationRuntime {
+  phase: 'idle' | 'healing' | 'buying' | 'returning' | 'paused_loop';
+  lastKnownHunt: string | null;
+  goldSpentSession: number;
+  recoveriesCount: number;
+  recentDeathTimestamps: number[];
+  lastRunAt: number;
+  logs: AutomationLogEntry[];
+}
+
+export type InventorySnapshot = Partial<Record<NpcItemId, number>>;
+
 export interface AccountTelemetry {
   trainerLevel: number | null;
+  currentGold: number | null;
+  inventory: InventorySnapshot;
   huntName: string | null;
   huntLevel: number | null;
   xpPerHour: number | null;
@@ -119,11 +175,13 @@ export interface AccountConfig {
   manualLevel: number;
   hasVip: boolean;
   activePokemonTypes: PokemonType[];
+  automation: AccountAutomationConfig;
 }
 
 export interface AccountRuntimeState {
   config: AccountConfig;
   telemetry: AccountTelemetry;
+  automationRuntime: AccountAutomationRuntime;
   lastPokemon: ParsedPokemonSheet | null;
   pokemonHistory: ParsedPokemonSheet[];
   status: 'hunting' | 'center' | 'disconnected' | 'idle';
@@ -148,6 +206,7 @@ export interface ResetTimerInfo {
 
 export interface AppSettings {
   pokeidleUrl: string;
+  theme: ThemeMode;
   minimizeToTray: boolean;
   alertNotifications: boolean;
   novatoMedianLevel: number;
@@ -158,7 +217,7 @@ export interface PersistedConfig {
   settings: AppSettings;
 }
 
-export type DrawerTab = 'coach' | 'pokemon' | 'types' | 'timers';
+export type DrawerTab = 'coach' | 'pokemon' | 'auto' | 'types' | 'timers';
 
 export interface ShellLayout {
   activeTab: 'dashboard' | string;
