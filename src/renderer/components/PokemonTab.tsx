@@ -3,13 +3,15 @@ import {
   ChevronDown,
   ChevronUp,
   Coins,
+  Compass,
   Flame,
   Gauge,
   Gem,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
-  Star
+  Star,
+  Swords
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -23,6 +25,7 @@ import {
   calculateGoldMarketNet,
   calculatePokemonGemFee
 } from '../../core/wiki/pokemon';
+import { studyPokemonBuild } from '../../core/wiki/study-guide';
 import { ALL_TYPES } from '../../core/wiki/types';
 import { PokeOrb } from './PokeOrb';
 
@@ -32,28 +35,41 @@ interface PokemonTabProps {
   onSelectFromHistory: (sheet: ParsedPokemonSheet) => void;
 }
 
-function getNotePillStyle(note: number | null | undefined, label?: string): string {
-  if (label === 'INESTIMÁVEL') return 'bg-[#f2e6fc] text-[#8b3dcc]';
-  if (note === null || note === undefined) return 'bg-[#efefeb] text-[#666660]';
-  if (note >= 7) return 'bg-[#f2e6fc] text-[#8b3dcc]';
-  if (note >= 5) return 'bg-[#eaf6ef] text-[#166534]';
-  if (note >= 3.5) return 'bg-[#fbf7d1] text-[#7c5c00]';
-  return 'bg-[#efefeb] text-[#666660]';
+function getNotePillStyle(note: number | null | undefined, label?: string) {
+  if (label === 'INESTIMÁVEL') {
+    return { backgroundColor: 'var(--color-lilac)', color: 'var(--color-lilac-ink)' };
+  }
+  if (note === null || note === undefined) {
+    return { backgroundColor: 'var(--color-chip)', color: 'var(--color-muted)' };
+  }
+  if (note >= 7) {
+    return { backgroundColor: 'var(--color-lilac)', color: 'var(--color-lilac-ink)' };
+  }
+  if (note >= 5) {
+    return { backgroundColor: 'var(--color-sage-soft)', color: 'var(--color-sage-ink)' };
+  }
+  if (note >= 3.5) {
+    return { backgroundColor: 'var(--color-sun-soft)', color: 'var(--color-sun-ink)' };
+  }
+  return { backgroundColor: 'var(--color-chip)', color: 'var(--color-muted)' };
 }
 
-function getPotencyPillStyle(p: PotencyTier): string {
-  if (p === 5) return 'bg-[#f2e97c] text-[#161615]';
-  if (p === 4) return 'bg-[#f2e6fc] text-[#8b3dcc]';
-  if (p === 3) return 'bg-[#e8f4fd] text-[#0369a1]';
-  return 'bg-[#efefeb] text-[#161615]';
+function getPotencyPillStyle(p: PotencyTier) {
+  if (p === 5) return { backgroundColor: 'var(--color-sun)', color: '#161615' };
+  if (p === 4) return { backgroundColor: 'var(--color-lilac)', color: 'var(--color-lilac-ink)' };
+  if (p === 3) return { backgroundColor: 'var(--color-sky-soft)', color: 'var(--color-sky-ink)' };
+  return { backgroundColor: 'var(--color-chip)', color: 'var(--color-ink)' };
 }
 
-const VERDICT_PILLS: Record<string, { cls: string; icon: typeof ShieldCheck }> = {
-  emerald: { cls: 'bg-[#eaf6ef] text-[#166534]', icon: ShieldCheck },
-  violet: { cls: 'bg-[#f2e6fc] text-[#8b3dcc]', icon: Star },
-  amber: { cls: 'bg-[#fbf7d1] text-[#7c5c00]', icon: Flame },
-  sky: { cls: 'bg-[#e8f4fd] text-[#0369a1]', icon: Gem },
-  slate: { cls: 'bg-[#efefeb] text-[#161615]', icon: Coins }
+const VERDICT_PILLS: Record<
+  string,
+  { bg: string; fg: string; icon: typeof ShieldCheck }
+> = {
+  emerald: { bg: 'var(--color-sage-soft)', fg: 'var(--color-sage-ink)', icon: ShieldCheck },
+  violet: { bg: 'var(--color-lilac)', fg: 'var(--color-lilac-ink)', icon: Star },
+  amber: { bg: 'var(--color-sun-soft)', fg: 'var(--color-sun-ink)', icon: Flame },
+  sky: { bg: 'var(--color-sky-soft)', fg: 'var(--color-sky-ink)', icon: Gem },
+  slate: { bg: 'var(--color-chip)', fg: 'var(--color-ink)', icon: Coins }
 };
 
 export function PokemonTab({
@@ -77,6 +93,7 @@ export function PokemonTab({
   const trainerLevel = account.telemetry.trainerLevel ?? account.config.manualLevel;
   const current = account.lastPokemon;
   const analysis = current ? analyzePokemon(current, trainerLevel) : null;
+  const buildStudy = current ? studyPokemonBuild(current) : null;
 
   const gemPreview = calculatePokemonGemFee(gemPrice);
   const coinPreview = calculateGoldMarketNet(coinPrice);
@@ -102,8 +119,8 @@ export function PokemonTab({
 
   return (
     <div className="space-y-4 text-xs">
-      {!current || !analysis ? (
-        /* Editorial Viewfinder Pokédex Lens (inspired by adamperlis.com .brackets + .mat) */
+      {!current || !analysis || !buildStudy ? (
+        /* Editorial Viewfinder Pokédex Lens */
         <div className="relative mat-card px-6 py-10 text-center space-y-4 overflow-hidden">
           <span className="bracket-tl" aria-hidden="true" />
           <span className="bracket-tr" aria-hidden="true" />
@@ -115,34 +132,33 @@ export function PokemonTab({
           </div>
 
           <div className="space-y-1">
-            <h3 className="text-[14px] font-medium text-[#161615]">
-              Pokédex automática pronta
-            </h3>
-            <p className="text-[12px] text-[#666660] leading-relaxed max-w-[240px] mx-auto">
+            <h3 className="text-[14px] font-medium text-ink">Pokédex automática pronta</h3>
+            <p className="text-[12px] text-muted leading-relaxed max-w-[240px] mx-auto">
               Abra qualquer Pokémon na Equipe, Depot, Coleção ou Mercado dentro do jogo — a análise
-              aparece aqui sozinha.
+              e o estudo de build aparecem aqui sozinhos.
             </p>
           </div>
         </div>
       ) : (
         <>
           <article className="mat-card p-3.5 space-y-3">
-            <div className="rounded-2xl bg-white border border-black/[0.05] p-4 space-y-3.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+            <div className="inner-sheet rounded-2xl p-4 space-y-3.5">
               {/* Header */}
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 space-y-1.5">
                   <div className="flex items-center gap-1.5">
                     {current.isShiny && (
                       <Sparkles
-                        className="w-3.5 h-3.5 text-[#8b3dcc] shrink-0"
+                        className="w-3.5 h-3.5 shrink-0"
+                        style={{ color: 'var(--color-lilac-ink)' }}
                         strokeWidth={2}
                         aria-label="Shiny"
                       />
                     )}
-                    <h3 className="text-[15px] font-semibold text-[#161615] truncate">
+                    <h3 className="text-[15px] font-semibold text-ink truncate">
                       {current.species}
                     </h3>
-                    <span className="font-mono-num text-[11px] px-2 py-0.5 rounded-full bg-[#efefeb] text-[#666660] shrink-0">
+                    <span className="font-mono-num text-[11px] px-2 py-0.5 rounded-full bg-chip text-muted shrink-0">
                       Nv {current.level}
                     </span>
                   </div>
@@ -154,7 +170,7 @@ export function PokemonTab({
                       return (
                         <span
                           key={t}
-                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#f5f5f2] border border-black/[0.06] text-[10px] font-medium text-[#161615]"
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-wash border border-soft text-[10px] font-medium text-ink"
                         >
                           <span
                             className="w-1.5 h-1.5 rounded-full"
@@ -166,12 +182,24 @@ export function PokemonTab({
                       );
                     })}
                     {current.zMove && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#fbf7d1] text-[#7c5c00] text-[10px] font-medium">
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--color-sun-soft)',
+                          color: 'var(--color-sun-ink)'
+                        }}
+                      >
                         Z-Move {current.zMove.category}:{current.zMove.type}
                       </span>
                     )}
                     {current.hasAoE && (
-                      <span className="px-2 py-0.5 rounded-full bg-[#fef1ee] text-[#c8281d] text-[10px] font-medium">
+                      <span
+                        className="px-2 py-0.5 rounded-full text-[10px] font-medium"
+                        style={{
+                          backgroundColor: 'var(--color-poke-soft)',
+                          color: 'var(--color-poke-ink)'
+                        }}
+                      >
                         TM AoE
                       </span>
                     )}
@@ -179,8 +207,8 @@ export function PokemonTab({
                 </div>
 
                 <div className="text-right shrink-0">
-                  <div className="text-[10px] text-[#8a8a85]">Mult.</div>
-                  <div className="font-mono-num text-sm font-semibold text-[#161615]">
+                  <div className="text-[10px] text-subtle">Mult.</div>
+                  <div className="font-mono-num text-sm font-semibold text-ink">
                     ×{analysis.multiplier}
                   </div>
                 </div>
@@ -192,7 +220,8 @@ export function PokemonTab({
                 const Icon = v.icon;
                 return (
                   <div
-                    className={`rounded-xl px-3 py-2 flex items-center gap-2 text-xs font-medium ${v.cls}`}
+                    className="rounded-xl px-3 py-2 flex items-center gap-2 text-xs font-medium"
+                    style={{ backgroundColor: v.bg, color: v.fg }}
                   >
                     <Icon className="w-4 h-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
                     <span>{analysis.verdictLabel}</span>
@@ -202,32 +231,29 @@ export function PokemonTab({
 
               {/* 3-Column Hairline Stats */}
               <div className="grid grid-cols-3 gap-2 pt-0.5">
-                <div className="rounded-xl bg-[#f5f5f2] p-2 text-center space-y-0.5">
-                  <div className="text-[10px] text-[#8a8a85]">Potência</div>
+                <div className="rounded-xl bg-wash p-2 text-center space-y-0.5">
+                  <div className="text-[10px] text-subtle">Potência</div>
                   <span
-                    className={`inline-block font-mono-num text-xs font-semibold px-2 py-0.5 rounded-full ${getPotencyPillStyle(
-                      current.potency
-                    )}`}
+                    className="inline-block font-mono-num text-xs font-semibold px-2 py-0.5 rounded-full"
+                    style={getPotencyPillStyle(current.potency)}
                   >
                     P{current.potency}
                   </span>
                 </div>
 
-                <div className="rounded-xl bg-[#f5f5f2] p-2 text-center space-y-0.5">
-                  <div className="text-[10px] text-[#8a8a85]">Qualidade</div>
-                  <div className="font-mono-num text-xs font-semibold text-[#161615]">
+                <div className="rounded-xl bg-wash p-2 text-center space-y-0.5">
+                  <div className="text-[10px] text-subtle">Qualidade</div>
+                  <div className="font-mono-num text-xs font-semibold text-ink">
                     {current.quality.toFixed(2)}
                   </div>
-                  <div className="text-[10px] text-[#666660]">{analysis.qualityLabel}</div>
+                  <div className="text-[10px] text-muted">{analysis.qualityLabel}</div>
                 </div>
 
-                <div className="rounded-xl bg-[#f5f5f2] p-2 text-center space-y-0.5">
-                  <div className="text-[10px] text-[#8a8a85]">Nota</div>
+                <div className="rounded-xl bg-wash p-2 text-center space-y-0.5">
+                  <div className="text-[10px] text-subtle">Nota</div>
                   <span
-                    className={`inline-block font-mono-num text-[11px] font-semibold px-2 py-0.5 rounded-full max-w-full truncate ${getNotePillStyle(
-                      current.note,
-                      current.noteLabel
-                    )}`}
+                    className="inline-block font-mono-num text-[11px] font-semibold px-2 py-0.5 rounded-full max-w-full truncate"
+                    style={getNotePillStyle(current.note, current.noteLabel)}
                   >
                     {current.noteLabel ??
                       (current.note !== null && current.note !== undefined
@@ -240,22 +266,25 @@ export function PokemonTab({
               {/* IV Meter */}
               <div className="space-y-1.5">
                 <div className="flex items-center justify-between text-[11px]">
-                  <span className="text-[#8a8a85]">IV Total</span>
-                  <span className="font-mono-num font-medium text-[#161615]">
+                  <span className="text-subtle">IV Total</span>
+                  <span className="font-mono-num font-medium text-ink">
                     {current.ivTotal} / 192{' '}
-                    <span className="text-[#8a8a85]">({analysis.ivPct}%)</span>
+                    <span className="text-subtle">({analysis.ivPct}%)</span>
                   </span>
                 </div>
-                <div className="h-1.5 rounded-full bg-[#efefeb] overflow-hidden">
+                <div className="h-1.5 rounded-full bg-chip overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[#161615]"
-                    style={{ width: `${Math.min(100, Math.max(3, analysis.ivPct))}%` }}
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${Math.min(100, Math.max(3, analysis.ivPct))}%`,
+                      backgroundColor: 'var(--color-cta-bg)'
+                    }}
                   />
                 </div>
               </div>
 
               {/* Reasons */}
-              <div className="space-y-1.5 pt-2 border-t border-[#ebebe7] text-[12px] text-[#666660] leading-relaxed">
+              <div className="space-y-1.5 pt-2 border-t border-rule text-[12px] text-muted leading-relaxed">
                 {analysis.reasons.map((r, i) => (
                   <p key={i}>{r}</p>
                 ))}
@@ -263,11 +292,19 @@ export function PokemonTab({
 
               {/* Warnings */}
               {analysis.warnings.length > 0 && (
-                <div className="rounded-xl bg-[#fef1ee] border border-[#e3350d]/20 p-2.5 space-y-1.5 text-[11px] text-[#991b1b]">
+                <div
+                  className="rounded-xl p-2.5 space-y-1.5 text-[11px] border"
+                  style={{
+                    backgroundColor: 'var(--color-poke-soft)',
+                    borderColor: 'var(--color-poke)',
+                    color: 'var(--color-poke-ink)'
+                  }}
+                >
                   {analysis.warnings.map((w, i) => (
                     <div key={i} className="flex items-start gap-2">
                       <AlertCircle
-                        className="w-3.5 h-3.5 text-[#e3350d] shrink-0 mt-0.5"
+                        className="w-3.5 h-3.5 shrink-0 mt-0.5"
+                        style={{ color: 'var(--color-poke)' }}
                         strokeWidth={1.75}
                         aria-hidden="true"
                       />
@@ -279,31 +316,87 @@ export function PokemonTab({
 
               {/* Speed */}
               {analysis.speedInfo && (
-                <div className="pt-2 border-t border-[#ebebe7] flex items-center justify-between text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 text-[#8a8a85]">
+                <div className="pt-2 border-t border-rule flex items-center justify-between text-[11px]">
+                  <span className="inline-flex items-center gap-1.5 text-subtle">
                     <Gauge className="w-3.5 h-3.5" aria-hidden="true" />
                     IV SPD {current.ivs?.speed}
                   </span>
-                  <span className="font-mono-num text-[#161615]">
+                  <span className="font-mono-num text-ink">
                     Básico {analysis.speedInfo.investidaSec}s · 600 em{' '}
                     {analysis.speedInfo.move600CooldownSec}s
                   </span>
                 </div>
               )}
 
+              {/* Estudo de Build (Wiki) */}
+              <div className="pt-2.5 border-t border-rule space-y-2 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-ink inline-flex items-center gap-1.5">
+                    <Swords className="w-3.5 h-3.5 text-subtle" aria-hidden="true" />
+                    Estudo de Build
+                  </span>
+                  {buildStudy.recommendedZMoveCategory && (
+                    <span
+                      className="font-mono-num text-[10px] px-2 py-0.5 rounded-full font-medium"
+                      style={{
+                        backgroundColor: 'var(--color-sky-soft)',
+                        color: 'var(--color-sky-ink)'
+                      }}
+                    >
+                      Z-Move {buildStudy.recommendedZMoveCategory === 'F' ? 'Físico (F:)' : 'Especial (E:)'}
+                    </span>
+                  )}
+                </div>
+
+                {buildStudy.pvpRange && (
+                  <div className="flex items-center justify-between rounded-xl bg-wash px-2.5 py-1.5 border border-soft">
+                    <span className="inline-flex items-center gap-1.5 text-subtle">
+                      <Compass className="w-3.5 h-3.5" aria-hidden="true" />
+                      Alcance PvP
+                    </span>
+                    <span className="font-medium text-ink">
+                      {buildStudy.pvpRange.label}{' '}
+                      <span className="font-mono-num text-subtle">
+                        (folga {buildStudy.pvpRange.gap >= 0 ? '+' : ''}
+                        {buildStudy.pvpRange.gap})
+                      </span>
+                    </span>
+                  </div>
+                )}
+
+                <div className="space-y-1.5 text-muted leading-relaxed">
+                  <p>
+                    <span className="font-medium text-ink">Z-Move:</span> {buildStudy.zMoveAdvice}
+                  </p>
+                  <p>
+                    <span className="font-medium text-ink">Investida:</span>{' '}
+                    {buildStudy.basicAttackNote}
+                  </p>
+                  <p>
+                    <span className="font-medium text-ink">Refino:</span> {buildStudy.refinoAdvice}
+                  </p>
+                </div>
+              </div>
+
               {/* Market Net Preview */}
               {analysis.marketEligible && (
-                <div className="pt-2.5 border-t border-[#ebebe7] space-y-2 text-[11px]">
+                <div className="pt-2.5 border-t border-rule space-y-2 text-[11px]">
                   <div className="flex items-center justify-between">
-                    <span className="font-medium text-[#161615]">Líquido no Mercado</span>
-                    <span className="text-[10px] text-[#8b3dcc] bg-[#f2e6fc] px-2 py-0.5 rounded-full font-medium">
+                    <span className="font-medium text-ink">Líquido no Mercado</span>
+                    <span
+                      className="text-[10px] px-2 py-0.5 rounded-full font-medium"
+                      style={{
+                        backgroundColor: 'var(--color-lilac)',
+                        color: 'var(--color-lilac-ink)'
+                      }}
+                    >
                       {analysis.marketCurrencyRule === 'GEMAS_ONLY' ? 'Só Gemas' : 'Gemas / Coins'}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5">
-                      <label htmlFor="gem-sim-input" className="text-[#8a8a85]">
+                      <label htmlFor="gem-sim-input" className="text-subtle">
                         Gemas
                       </label>
                       <input
@@ -312,10 +405,13 @@ export function PokemonTab({
                         min={1}
                         value={gemPrice}
                         onChange={(e) => setGemPrice(Number(e.target.value) || 0)}
-                        className="w-20 bg-[#f5f5f2] border border-black/[0.08] rounded-full px-2.5 py-0.5 text-[#161615] font-mono-num"
+                        className="w-20 bg-wash border border-soft rounded-full px-2.5 py-0.5 text-ink font-mono-num"
                       />
                     </div>
-                    <span className="font-mono-num font-medium text-[#166534]">
+                    <span
+                      className="font-mono-num font-medium"
+                      style={{ color: 'var(--color-sage-ink)' }}
+                    >
                       {gemPreview.netGems.toLocaleString('pt-BR')} (-{gemPreview.effectiveRatePct}%)
                     </span>
                   </div>
@@ -323,7 +419,7 @@ export function PokemonTab({
                   {analysis.marketCurrencyRule === 'COINS_OR_GEMAS' && (
                     <div className="flex items-center justify-between gap-2">
                       <div className="flex items-center gap-1.5">
-                        <label htmlFor="coin-sim-input" className="text-[#8a8a85]">
+                        <label htmlFor="coin-sim-input" className="text-subtle">
                           Coins
                         </label>
                         <input
@@ -332,10 +428,13 @@ export function PokemonTab({
                           min={1}
                           value={coinPrice}
                           onChange={(e) => setCoinPrice(Number(e.target.value) || 0)}
-                          className="w-24 bg-[#f5f5f2] border border-black/[0.08] rounded-full px-2.5 py-0.5 text-[#161615] font-mono-num"
+                          className="w-24 bg-wash border border-soft rounded-full px-2.5 py-0.5 text-ink font-mono-num"
                         />
                       </div>
-                      <span className="font-mono-num font-medium text-[#7c5c00]">
+                      <span
+                        className="font-mono-num font-medium"
+                        style={{ color: 'var(--color-sun-ink)' }}
+                      >
                         {coinPreview.netCoins.toLocaleString('pt-BR')} (-15%)
                       </span>
                     </div>
@@ -347,17 +446,17 @@ export function PokemonTab({
 
           {account.pokemonHistory.length > 1 && (
             <div className="space-y-1.5">
-              <div className="text-[11px] text-[#8a8a85] px-1">Escaneados nesta sessão</div>
+              <div className="text-[11px] text-subtle px-1">Escaneados nesta sessão</div>
               <div className="flex flex-wrap gap-1.5">
                 {account.pokemonHistory.map((item, idx) => (
                   <button
                     key={`${item.species}-${item.detectedAt}-${idx}`}
                     type="button"
                     onClick={() => onSelectFromHistory(item)}
-                    className="px-2.5 py-1 rounded-full bg-[#f5f5f2] hover:bg-[#efefeb] border border-black/[0.06] text-[11px] text-[#161615] transition-colors cursor-pointer"
+                    className="px-2.5 py-1 rounded-full bg-wash hover-chip border border-soft text-[11px] text-ink transition-colors cursor-pointer"
                   >
                     {item.species}{' '}
-                    <span className="font-mono-num text-[#666660]">P{item.potency}</span>
+                    <span className="font-mono-num text-muted">P{item.potency}</span>
                   </button>
                 ))}
               </div>
@@ -367,46 +466,46 @@ export function PokemonTab({
       )}
 
       {/* Collapsible Simulator */}
-      <div className="rounded-2xl bg-[#f5f5f2] border border-[#ebebe7] overflow-hidden">
+      <div className="rounded-2xl bg-wash border border-rule overflow-hidden">
         <button
           type="button"
           onClick={() => setShowSimulator((s) => !s)}
           aria-expanded={showSimulator}
-          className="w-full px-3.5 py-2.5 flex items-center justify-between text-[11px] font-medium text-[#161615] hover:bg-[#efefeb]/70 transition-colors cursor-pointer"
+          className="w-full px-3.5 py-2.5 flex items-center justify-between text-[11px] font-medium text-ink hover-chip transition-colors cursor-pointer"
         >
           <span className="flex items-center gap-2">
-            <SlidersHorizontal className="w-3.5 h-3.5 text-[#666660]" aria-hidden="true" />
+            <SlidersHorizontal className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
             Simular um Pokémon manualmente
           </span>
           {showSimulator ? (
-            <ChevronUp className="w-3.5 h-3.5 text-[#8a8a85]" aria-hidden="true" />
+            <ChevronUp className="w-3.5 h-3.5 text-subtle" aria-hidden="true" />
           ) : (
-            <ChevronDown className="w-3.5 h-3.5 text-[#8a8a85]" aria-hidden="true" />
+            <ChevronDown className="w-3.5 h-3.5 text-subtle" aria-hidden="true" />
           )}
         </button>
 
         {showSimulator && (
-          <div className="p-3.5 pt-2.5 bg-white border-t border-[#ebebe7] grid grid-cols-2 gap-2.5 text-[11px]">
+          <div className="p-3.5 pt-2.5 bg-surface border-t border-rule grid grid-cols-2 gap-2.5 text-[11px]">
             <div>
-              <label htmlFor="sim-species" className="text-[#8a8a85] block mb-1">
+              <label htmlFor="sim-species" className="text-subtle block mb-1">
                 Espécie
               </label>
               <input
                 id="sim-species"
                 value={simSpecies}
                 onChange={(e) => setSimSpecies(e.target.value)}
-                className="w-full bg-[#f5f5f2] border border-black/[0.08] rounded-lg px-2.5 py-1.5 text-[#161615]"
+                className="w-full bg-wash border border-soft rounded-lg px-2.5 py-1.5 text-ink"
               />
             </div>
             <div>
-              <label htmlFor="sim-type" className="text-[#8a8a85] block mb-1">
+              <label htmlFor="sim-type" className="text-subtle block mb-1">
                 Tipo
               </label>
               <select
                 id="sim-type"
                 value={simType}
                 onChange={(e) => setSimType(e.target.value as PokemonType)}
-                className="w-full bg-[#f5f5f2] border border-black/[0.08] rounded-lg px-2.5 py-1.5 text-[#161615]"
+                className="w-full bg-wash border border-soft rounded-lg px-2.5 py-1.5 text-ink"
               >
                 {ALL_TYPES.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -416,7 +515,7 @@ export function PokemonTab({
               </select>
             </div>
             <div>
-              <label htmlFor="sim-lvl" className="text-[#8a8a85] block mb-1">
+              <label htmlFor="sim-lvl" className="text-subtle block mb-1">
                 Nível
               </label>
               <input
@@ -424,18 +523,18 @@ export function PokemonTab({
                 type="number"
                 value={simLevel}
                 onChange={(e) => setSimLevel(Number(e.target.value) || 1)}
-                className="w-full bg-[#f5f5f2] border border-black/[0.08] rounded-lg px-2.5 py-1.5 text-[#161615] font-mono-num"
+                className="w-full bg-wash border border-soft rounded-lg px-2.5 py-1.5 text-ink font-mono-num"
               />
             </div>
             <div>
-              <label htmlFor="sim-pot" className="text-[#8a8a85] block mb-1">
+              <label htmlFor="sim-pot" className="text-subtle block mb-1">
                 Potência
               </label>
               <select
                 id="sim-pot"
                 value={simPotency}
                 onChange={(e) => setSimPotency(Number(e.target.value) as PotencyTier)}
-                className="w-full bg-[#f5f5f2] border border-black/[0.08] rounded-lg px-2.5 py-1.5 text-[#161615]"
+                className="w-full bg-wash border border-soft rounded-lg px-2.5 py-1.5 text-ink"
               >
                 {[1, 2, 3, 4, 5].map((p) => (
                   <option key={p} value={p}>
@@ -445,7 +544,7 @@ export function PokemonTab({
               </select>
             </div>
             <div>
-              <label htmlFor="sim-qual" className="text-[#8a8a85] block mb-1">
+              <label htmlFor="sim-qual" className="text-subtle block mb-1">
                 Qualidade
               </label>
               <input
@@ -454,11 +553,11 @@ export function PokemonTab({
                 step="0.01"
                 value={simQuality}
                 onChange={(e) => setSimQuality(Number(e.target.value) || 1)}
-                className="w-full bg-[#f5f5f2] border border-black/[0.08] rounded-lg px-2.5 py-1.5 text-[#161615] font-mono-num"
+                className="w-full bg-wash border border-soft rounded-lg px-2.5 py-1.5 text-ink font-mono-num"
               />
             </div>
             <div>
-              <label htmlFor="sim-iv" className="text-[#8a8a85] block mb-1">
+              <label htmlFor="sim-iv" className="text-subtle block mb-1">
                 IV Total
               </label>
               <input
@@ -466,11 +565,11 @@ export function PokemonTab({
                 type="number"
                 value={simIvTotal}
                 onChange={(e) => setSimIvTotal(Number(e.target.value) || 6)}
-                className="w-full bg-[#f5f5f2] border border-black/[0.08] rounded-lg px-2.5 py-1.5 text-[#161615] font-mono-num"
+                className="w-full bg-wash border border-soft rounded-lg px-2.5 py-1.5 text-ink font-mono-num"
               />
             </div>
             <div>
-              <label htmlFor="sim-note" className="text-[#8a8a85] block mb-1">
+              <label htmlFor="sim-note" className="text-subtle block mb-1">
                 Nota (N=)
               </label>
               <input
@@ -478,7 +577,7 @@ export function PokemonTab({
                 value={simNote}
                 onChange={(e) => setSimNote(e.target.value)}
                 disabled={simLegendary}
-                className="w-full bg-[#f5f5f2] border border-black/[0.08] rounded-lg px-2.5 py-1.5 text-[#161615] font-mono-num disabled:opacity-40"
+                className="w-full bg-wash border border-soft rounded-lg px-2.5 py-1.5 text-ink font-mono-num disabled:opacity-40"
               />
             </div>
             <div className="flex items-end gap-1.5 pb-0.5">
@@ -486,10 +585,9 @@ export function PokemonTab({
                 type="button"
                 aria-pressed={simShiny}
                 onClick={() => setSimShiny((v) => !v)}
+                style={simShiny ? { backgroundColor: 'var(--color-sun)', color: '#161615' } : undefined}
                 className={`flex-1 py-1.5 rounded-full font-medium cursor-pointer transition-colors ${
-                  simShiny
-                    ? 'bg-[#f2e97c] text-[#161615]'
-                    : 'bg-[#efefeb] text-[#666660]'
+                  simShiny ? '' : 'bg-chip text-muted'
                 }`}
               >
                 Shiny
@@ -498,10 +596,13 @@ export function PokemonTab({
                 type="button"
                 aria-pressed={simLegendary}
                 onClick={() => setSimLegendary((v) => !v)}
-                className={`flex-1 py-1.5 rounded-full font-medium cursor-pointer transition-colors ${
+                style={
                   simLegendary
-                    ? 'bg-[#f2e6fc] text-[#8b3dcc]'
-                    : 'bg-[#efefeb] text-[#666660]'
+                    ? { backgroundColor: 'var(--color-lilac)', color: 'var(--color-lilac-ink)' }
+                    : undefined
+                }
+                className={`flex-1 py-1.5 rounded-full font-medium cursor-pointer transition-colors ${
+                  simLegendary ? '' : 'bg-chip text-muted'
                 }`}
               >
                 Lend.
@@ -510,7 +611,7 @@ export function PokemonTab({
             <button
               type="button"
               onClick={handleSimulate}
-              className="col-span-2 h-8 rounded-full bg-[#161615] hover:bg-[#2c2c2a] text-white font-medium transition-colors cursor-pointer"
+              className="col-span-2 h-8 rounded-full btn-cta font-medium cursor-pointer"
             >
               Avaliar simulação
             </button>

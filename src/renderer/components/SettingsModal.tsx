@@ -1,6 +1,6 @@
-import { Bug, X } from 'lucide-react';
+import { Bug, Moon, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { AppSettings } from '../../core/types';
+import { AppSettings, ThemeMode } from '../../core/types';
 import type { DomSnapshot } from '../../preload/shell-preload';
 
 interface SettingsModalProps {
@@ -27,14 +27,16 @@ function ToggleSwitch({
       aria-checked={checked}
       aria-labelledby={labelId}
       onClick={() => onChange(!checked)}
-      className={`relative w-10 h-5 rounded-full transition-colors duration-200 cursor-pointer shrink-0 flex items-center ${
-        checked ? 'bg-[#161615]' : 'bg-[#d4d4ce]'
-      }`}
+      className="relative w-10 h-5 rounded-full transition-colors duration-200 cursor-pointer shrink-0 flex items-center"
+      style={{
+        backgroundColor: checked ? 'var(--color-cta-bg)' : 'var(--color-faint)'
+      }}
     >
       <span
-        className={`block w-3.5 h-3.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+        className={`block w-3.5 h-3.5 rounded-full shadow-xs transition-transform duration-200 ${
           checked ? 'translate-x-[22px]' : 'translate-x-[3px]'
         }`}
+        style={{ backgroundColor: checked ? 'var(--color-cta-ink)' : '#ffffff' }}
       />
     </button>
   );
@@ -47,6 +49,7 @@ export function SettingsModal({
   onClose,
   onRequestDiagnostics
 }: SettingsModalProps) {
+  const [theme, setTheme] = useState<ThemeMode>(settings.theme);
   const [url, setUrl] = useState(settings.pokeidleUrl);
   const [median, setMedian] = useState(settings.novatoMedianLevel);
   const [minimizeToTray, setMinimizeToTray] = useState(settings.minimizeToTray);
@@ -64,6 +67,7 @@ export function SettingsModal({
 
   const handleSave = () => {
     onSave({
+      theme,
       pokeidleUrl: url.trim() || 'https://pokeidle.io',
       novatoMedianLevel: Math.max(1, Number(median) || 1605),
       minimizeToTray,
@@ -88,30 +92,67 @@ export function SettingsModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-title"
-      className="fixed inset-0 z-50 bg-black/25 backdrop-blur-md flex items-center justify-center p-4"
+      style={{ backgroundColor: 'var(--color-scrim)' }}
+      className="fixed inset-0 z-50 backdrop-blur-md flex items-center justify-center p-4"
     >
-      <div className="w-full max-w-lg rounded-[24px] bg-white border border-black/[0.08] shadow-[0_24px_60px_-20px_rgba(22,22,21,0.28)] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[#ebebe7] flex items-center justify-between">
-          <h2 id="settings-title" className="text-[15px] font-medium text-[#161615]">
+      <div className="w-full max-w-lg rounded-[24px] bg-canvas border border-soft shadow-[0_24px_60px_-20px_rgba(0,0,0,0.45)] overflow-hidden">
+        <div className="px-6 py-4 border-b border-rule flex items-center justify-between">
+          <h2 id="settings-title" className="text-[15px] font-medium text-ink">
             Configurações
           </h2>
           <button
             type="button"
             onClick={onClose}
             aria-label="Fechar configurações"
-            className="w-7 h-7 flex items-center justify-center rounded-full bg-[#f5f5f2] hover:bg-[#efefeb] text-[#666660] hover:text-[#161615] transition-colors cursor-pointer"
+            className="w-7 h-7 flex items-center justify-center rounded-full bg-wash hover-chip text-muted hover:text-ink transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
 
         <div className="p-6 space-y-5 text-xs max-h-[72vh] overflow-y-auto">
+          {/* Theme Mode Picker */}
           <div className="flex items-center justify-between gap-4">
-            <div id="lbl-tray">
-              <div className="font-medium text-[#161615]">
-                Minimizar para a bandeja ao fechar (X)
+            <div>
+              <div className="font-medium text-ink">Aparência (Modo Claro / Noturno)</div>
+              <div className="text-[11px] text-muted mt-0.5">
+                Alterna entre a galeria clara e o modo noturno obsidiana quente.
               </div>
-              <div className="text-[11px] text-[#666660] mt-0.5">
+            </div>
+            <div className="flex items-center gap-1 p-1 rounded-full bg-wash border border-soft shrink-0">
+              <button
+                type="button"
+                aria-pressed={theme === 'light'}
+                onClick={() => setTheme('light')}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  theme === 'light'
+                    ? 'bg-surface text-ink shadow-xs border border-soft'
+                    : 'text-muted hover:text-ink border border-transparent'
+                }`}
+              >
+                <Sun className="w-3 h-3" aria-hidden="true" />
+                Claro
+              </button>
+              <button
+                type="button"
+                aria-pressed={theme === 'dark'}
+                onClick={() => setTheme('dark')}
+                className={`h-7 px-2.5 rounded-full text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                  theme === 'dark'
+                    ? 'bg-surface text-ink shadow-xs border border-soft'
+                    : 'text-muted hover:text-ink border border-transparent'
+                }`}
+              >
+                <Moon className="w-3 h-3" aria-hidden="true" />
+                Noturno
+              </button>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-4 pt-4 border-t border-rule">
+            <div id="lbl-tray">
+              <div className="font-medium text-ink">Minimizar para a bandeja ao fechar (X)</div>
+              <div className="text-[11px] text-muted mt-0.5">
                 Impede fechar o jogo sem querer. Para sair de verdade use a bandeja ou Ctrl+Q.
               </div>
             </div>
@@ -122,30 +163,30 @@ export function SettingsModal({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-4 pt-4 border-t border-[#ebebe7]">
+          <div className="flex items-center justify-between gap-4 pt-4 border-t border-rule">
             <div id="lbl-alerts">
-              <div className="font-medium text-[#161615]">Notificações do Windows</div>
-              <div className="text-[11px] text-[#666660] mt-0.5">
+              <div className="font-medium text-ink">Notificações do Windows</div>
+              <div className="text-[11px] text-muted mt-0.5">
                 Avisa quando alguma conta cair no Centro Pokémon ou perder sessão.
               </div>
             </div>
             <ToggleSwitch checked={alerts} onChange={setAlerts} labelId="lbl-alerts" />
           </div>
 
-          <div className="pt-4 border-t border-[#ebebe7] space-y-1.5">
-            <label htmlFor="settings-url" className="font-medium text-[#161615] block">
+          <div className="pt-4 border-t border-rule space-y-1.5">
+            <label htmlFor="settings-url" className="font-medium text-ink block">
               URL do PokeIdle
             </label>
             <input
               id="settings-url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              className="w-full bg-[#f5f5f2] border border-black/[0.08] rounded-xl px-3.5 py-2 text-[#161615] font-mono-num text-xs"
+              className="w-full bg-wash border border-soft rounded-xl px-3.5 py-2 text-ink font-mono-num text-xs"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label htmlFor="settings-median" className="font-medium text-[#161615] block">
+            <label htmlFor="settings-median" className="font-medium text-ink block">
               Mediana do Shield do Novato (Wiki atual: 1.605)
             </label>
             <input
@@ -154,19 +195,19 @@ export function SettingsModal({
               min={1}
               value={median}
               onChange={(e) => setMedian(Number(e.target.value) || 1605)}
-              className="w-36 bg-[#f5f5f2] border border-black/[0.08] rounded-xl px-3.5 py-2 text-[#161615] font-mono-num text-xs"
+              className="w-36 bg-wash border border-soft rounded-xl px-3.5 py-2 text-ink font-mono-num text-xs"
             />
           </div>
 
           {activeAccountId && (
-            <div className="pt-4 border-t border-[#ebebe7] space-y-2.5">
+            <div className="pt-4 border-t border-rule space-y-2.5">
               <button
                 type="button"
                 onClick={handleRunDiag}
                 disabled={loadingDiag}
-                className="h-8 inline-flex items-center gap-2 px-3.5 rounded-full bg-[#f5f5f2] hover:bg-[#efefeb] text-[#161615] border border-black/[0.06] transition-colors cursor-pointer disabled:opacity-50"
+                className="h-8 inline-flex items-center gap-2 px-3.5 rounded-full bg-wash hover-chip text-ink border border-soft transition-colors cursor-pointer disabled:opacity-50"
               >
-                <Bug className="w-3.5 h-3.5 text-[#666660]" aria-hidden="true" />
+                <Bug className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
                 <span>
                   {loadingDiag
                     ? 'Lendo DOM da aba ativa...'
@@ -175,7 +216,7 @@ export function SettingsModal({
               </button>
 
               {diag && (
-                <pre className="p-3 rounded-xl bg-[#f5f5f2] border border-[#ebebe7] text-[10px] font-mono-num text-[#161615] max-h-40 overflow-auto whitespace-pre-wrap">
+                <pre className="p-3 rounded-xl bg-wash border border-rule text-[10px] font-mono-num text-ink max-h-40 overflow-auto whitespace-pre-wrap">
                   {JSON.stringify(diag, null, 2)}
                 </pre>
               )}
@@ -183,18 +224,18 @@ export function SettingsModal({
           )}
         </div>
 
-        <div className="px-6 py-3.5 bg-[#f5f5f2] border-t border-[#ebebe7] flex justify-end gap-2">
+        <div className="px-6 py-3.5 bg-wash border-t border-rule flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            className="h-8 px-4 rounded-full bg-white hover:bg-[#efefeb] border border-black/[0.08] text-xs font-medium text-[#161615] transition-colors cursor-pointer"
+            className="h-8 px-4 rounded-full bg-surface hover-chip border border-soft text-xs font-medium text-ink transition-colors cursor-pointer"
           >
             Cancelar
           </button>
           <button
             type="button"
             onClick={handleSave}
-            className="h-8 px-4 rounded-full bg-[#161615] hover:bg-[#2c2c2a] text-xs font-medium text-white transition-colors cursor-pointer"
+            className="h-8 px-4 rounded-full btn-cta text-xs font-medium cursor-pointer"
           >
             Salvar alterações
           </button>

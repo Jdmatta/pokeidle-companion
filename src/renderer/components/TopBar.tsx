@@ -1,13 +1,15 @@
 import {
   LayoutGrid,
+  Moon,
   PanelRightClose,
   PanelRightOpen,
   Plus,
   RefreshCw,
   Settings,
-  Sparkles
+  Sparkles,
+  Sun
 } from 'lucide-react';
-import { AccountRuntimeState, MAX_ACCOUNTS, ShellLayout } from '../../core/types';
+import { AccountRuntimeState, MAX_ACCOUNTS, ShellLayout, ThemeMode } from '../../core/types';
 import { generateLiveCoach } from '../../core/wiki/coach';
 import { analyzePokemon } from '../../core/wiki/pokemon';
 import { PokeOrb } from './PokeOrb';
@@ -15,10 +17,12 @@ import { PokeOrb } from './PokeOrb';
 interface TopBarProps {
   accounts: AccountRuntimeState[];
   layout: ShellLayout;
+  theme: ThemeMode;
   novatoMedianLevel: number;
   onSelectTab: (tab: 'dashboard' | string) => void;
   onAddAccount: () => void;
   onToggleDrawer: () => void;
+  onToggleTheme: () => void;
   onOpenPokemonTab: () => void;
   onReloadActive: () => void;
   onOpenSettings: () => void;
@@ -33,17 +37,19 @@ function statusDotClass(status: AccountRuntimeState['status']): string {
     case 'disconnected':
       return 'bg-[#e3350d] animate-pulse';
     default:
-      return 'bg-[#c6c6c0]';
+      return 'bg-[var(--color-faint)]';
   }
 }
 
 export function TopBar({
   accounts,
   layout,
+  theme,
   novatoMedianLevel,
   onSelectTab,
   onAddAccount,
   onToggleDrawer,
+  onToggleTheme,
   onOpenPokemonTab,
   onReloadActive,
   onOpenSettings
@@ -83,14 +89,12 @@ export function TopBar({
   const canAdd = accounts.length < MAX_ACCOUNTS;
 
   return (
-    <header className="app-drag-region h-[48px] w-full bg-white border-b border-[#ebebe7] pl-3.5 pr-[144px] flex items-center justify-between gap-3 select-none shrink-0">
+    <header className="app-drag-region h-[48px] w-full bg-canvas border-b border-rule pl-3.5 pr-[144px] flex items-center justify-between gap-3 select-none shrink-0">
       {/* Left: Brand & Account Tabs */}
       <div className="flex items-center gap-2 h-full min-w-0">
-        <div className="flex items-center gap-2 pr-2.5 border-r border-[#ebebe7] shrink-0">
+        <div className="flex items-center gap-2 pr-2.5 border-r border-rule shrink-0">
           <PokeOrb size="sm" tone={orbTone} />
-          <span className="text-[13px] font-semibold text-[#161615] hidden lg:inline">
-            PokeIdle
-          </span>
+          <span className="text-[13px] font-semibold text-ink hidden lg:inline">PokeIdle</span>
         </div>
 
         <nav
@@ -103,24 +107,24 @@ export function TopBar({
             aria-current={layout.activeTab === 'dashboard' ? 'page' : undefined}
             className={`h-[30px] flex items-center gap-1.5 px-2.5 rounded-full text-xs font-medium transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${
               layout.activeTab === 'dashboard'
-                ? 'bg-[#161615] text-white shadow-xs'
-                : 'text-[#666660] hover:text-[#161615] hover:bg-[#f5f5f2]'
+                ? 'btn-cta shadow-xs'
+                : 'text-muted hover:text-ink hover:bg-wash'
             }`}
           >
             <LayoutGrid className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span>Contas</span>
             <span
-              className={`font-mono-num text-[10px] px-1.5 py-0.5 rounded-full ${
-                layout.activeTab === 'dashboard'
-                  ? 'bg-white/15 text-white'
-                  : 'bg-[#efefeb] text-[#666660]'
-              }`}
+              className="font-mono-num text-[10px] px-1.5 py-0.5 rounded-full"
+              style={{
+                backgroundColor:
+                  layout.activeTab === 'dashboard' ? 'rgba(128,128,128,0.22)' : 'var(--color-chip)'
+              }}
             >
               {accounts.length}
             </span>
           </button>
 
-          <div className="h-3.5 w-px bg-[#ebebe7] mx-0.5 shrink-0" aria-hidden="true" />
+          <div className="h-3.5 w-px bg-[var(--color-rule)] mx-0.5 shrink-0" aria-hidden="true" />
 
           {accounts.map((acc, index) => {
             const isActive = layout.activeTab === acc.config.id;
@@ -133,19 +137,19 @@ export function TopBar({
                 onClick={() => onSelectTab(acc.config.id)}
                 aria-current={isActive ? 'page' : undefined}
                 title={`${acc.config.name} — Treinador Nv ${lvl}`}
-                className={`h-[30px] flex items-center gap-1.5 px-2.5 rounded-full text-xs font-medium transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap ${
+                className={`h-[30px] flex items-center gap-1.5 px-2.5 rounded-full text-xs font-medium transition-all duration-150 cursor-pointer shrink-0 whitespace-nowrap border ${
                   isActive
-                    ? 'bg-[#f5f5f2] text-[#161615] ring-1 ring-inset ring-black/[0.08] shadow-[0_2px_8px_-4px_rgba(22,22,21,0.18)]'
-                    : 'text-[#666660] hover:text-[#161615] hover:bg-[#f5f5f2]/70'
+                    ? 'bg-wash text-ink border-soft shadow-xs'
+                    : 'text-muted hover:text-ink hover:bg-wash/70 border-transparent'
                 }`}
               >
                 <span
                   className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusDotClass(acc.status)}`}
                   aria-hidden="true"
                 />
-                <span className="font-mono-num text-[10px] text-[#8a8a85]">{num}</span>
-                <span className="truncate max-w-[100px]">{acc.config.name}</span>
-                <span className="font-mono-num text-[10px] px-1.5 py-0.5 rounded-full bg-[#efefeb] text-[#161615]">
+                <span className="font-mono-num text-[10px] text-subtle">{num}</span>
+                <span className="truncate max-w-[96px]">{acc.config.name}</span>
+                <span className="font-mono-num text-[10px] px-1.5 py-0.5 rounded-full bg-chip text-ink">
                   Nv {lvl}
                 </span>
               </button>
@@ -162,10 +166,10 @@ export function TopBar({
                 ? 'Adicionar conta isolada (máx. 4 pelo grupo de vínculo da Wiki)'
                 : 'Limite de 4 contas atingido (regra de grupo de vínculo da Wiki)'
             }
-            className={`w-[28px] h-[28px] flex items-center justify-center rounded-full transition-colors duration-150 shrink-0 ${
+            className={`w-[28px] h-[28px] flex items-center justify-center rounded-full transition-colors duration-150 shrink-0 border ${
               canAdd
-                ? 'bg-[#f5f5f2] hover:bg-[#efefeb] text-[#666660] hover:text-[#161615] border border-black/[0.06] cursor-pointer'
-                : 'text-[#c6c6c0] border border-[#ebebe7] cursor-not-allowed'
+                ? 'bg-wash hover-chip text-muted hover:text-ink border-soft cursor-pointer'
+                : 'text-subtle border-rule opacity-50 cursor-not-allowed'
             }`}
           >
             <Plus className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -180,7 +184,11 @@ export function TopBar({
             type="button"
             onClick={onOpenPokemonTab}
             title="Abrir análise do último Pokémon escaneado"
-            className="h-[30px] flex items-center gap-1.5 px-3 rounded-full bg-[#f2e6fc] hover:bg-[#e8d5fa] text-[#8b3dcc] text-[11px] font-medium transition-colors duration-150 cursor-pointer max-w-[260px] min-w-0"
+            style={{
+              backgroundColor: 'var(--color-lilac)',
+              color: 'var(--color-lilac-ink)'
+            }}
+            className="h-[30px] flex items-center gap-1.5 px-3 rounded-full text-[11px] font-medium transition-opacity hover:opacity-90 cursor-pointer max-w-[240px] min-w-0"
           >
             <Sparkles className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
             <span className="truncate whitespace-nowrap">
@@ -192,13 +200,7 @@ export function TopBar({
             type="button"
             onClick={onToggleDrawer}
             title={coach.primaryAction.detail}
-            className={`h-[30px] flex items-center gap-2 px-3 rounded-full text-[11px] font-medium transition-all duration-150 cursor-pointer max-w-[250px] min-w-0 ${
-              coach.primaryAction.severity === 'critical'
-                ? 'bg-[#fef1ee] border border-[#e3350d]/25 text-[#c8281d]'
-                : coach.primaryAction.severity === 'warn'
-                  ? 'bg-[#fbf7d1] border border-amber-500/25 text-[#7c5c00]'
-                  : 'pill-float text-[#161615] hover:bg-white'
-            }`}
+            className="h-[30px] flex items-center gap-2 px-3 rounded-full text-[11px] font-medium pill-float text-ink cursor-pointer max-w-[230px] min-w-0"
           >
             <span
               className={`w-1.5 h-1.5 rounded-full shrink-0 ${
@@ -214,15 +216,28 @@ export function TopBar({
           </button>
         ) : null}
 
-        {/* Floating circular button group inspired by adamperlis.com */}
         <div className="flex items-center gap-1 pl-1">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label={theme === 'dark' ? 'Ativar modo claro' : 'Ativar modo noturno'}
+            title={theme === 'dark' ? 'Modo claro' : 'Modo escuro / noturno'}
+            className="w-[30px] h-[30px] flex items-center justify-center rounded-full bg-wash hover-chip border border-soft text-muted hover:text-ink transition-colors cursor-pointer shrink-0"
+          >
+            {theme === 'dark' ? (
+              <Sun className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <Moon className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+            )}
+          </button>
+
           {layout.activeTab !== 'dashboard' && (
             <button
               type="button"
               onClick={onReloadActive}
               aria-label="Recarregar página do jogo"
               title="Recarregar conta ativa"
-              className="w-[30px] h-[30px] flex items-center justify-center rounded-full bg-[#f5f5f2] hover:bg-[#efefeb] border border-black/[0.06] text-[#666660] hover:text-[#161615] transition-colors cursor-pointer shrink-0"
+              className="w-[30px] h-[30px] flex items-center justify-center rounded-full bg-wash hover-chip border border-soft text-muted hover:text-ink transition-colors cursor-pointer shrink-0"
             >
               <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
             </button>
@@ -236,8 +251,8 @@ export function TopBar({
             title="Alternar painel Poké-Buddy (Ctrl+H)"
             className={`h-[30px] flex items-center gap-1.5 px-2.5 rounded-full text-[11px] font-medium border transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
               layout.drawerOpen
-                ? 'bg-[#161615] text-white border-[#161615]'
-                : 'bg-[#f5f5f2] hover:bg-[#efefeb] text-[#161615] border-black/[0.06]'
+                ? 'btn-cta border-transparent'
+                : 'bg-wash hover-chip text-ink border-soft'
             }`}
           >
             {layout.drawerOpen ? (
@@ -253,7 +268,7 @@ export function TopBar({
             onClick={onOpenSettings}
             aria-label="Abrir configurações"
             title="Configurações"
-            className="w-[30px] h-[30px] flex items-center justify-center rounded-full bg-[#f5f5f2] hover:bg-[#efefeb] border border-black/[0.06] text-[#666660] hover:text-[#161615] transition-colors cursor-pointer shrink-0"
+            className="w-[30px] h-[30px] flex items-center justify-center rounded-full bg-wash hover-chip border border-soft text-muted hover:text-ink transition-colors cursor-pointer shrink-0"
           >
             <Settings className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
           </button>

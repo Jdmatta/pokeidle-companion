@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
+import { createInitialAutomationRuntime } from '../core/automation/recovery-machine';
+import { createDefaultAutomationConfig } from '../core/automation/restock-planner';
 import {
+  AccountAutomationConfig,
   AccountConfig,
   AppSettings,
   AppState,
@@ -20,10 +23,13 @@ const FALLBACK_STATE: AppState = {
         name: 'Conta 1 (Main)',
         manualLevel: 10,
         hasVip: true,
-        activePokemonTypes: ['FIRE']
+        activePokemonTypes: ['FIRE'],
+        automation: createDefaultAutomationConfig()
       },
       telemetry: {
         trainerLevel: null,
+        currentGold: null,
+        inventory: {},
         huntName: null,
         huntLevel: null,
         xpPerHour: null,
@@ -37,6 +43,7 @@ const FALLBACK_STATE: AppState = {
         shiniesCaughtSession: null,
         updatedAt: 0
       },
+      automationRuntime: createInitialAutomationRuntime(),
       lastPokemon: null,
       pokemonHistory: [],
       status: 'idle',
@@ -45,6 +52,7 @@ const FALLBACK_STATE: AppState = {
   ],
   settings: {
     pokeidleUrl: 'https://pokeidle.io',
+    theme: 'light',
     minimizeToTray: true,
     alertNotifications: true,
     novatoMedianLevel: 1605
@@ -60,6 +68,10 @@ export default function App() {
   const [state, setState] = useState<AppState>(FALLBACK_STATE);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', state.settings.theme);
+  }, [state.settings.theme]);
 
   useEffect(() => {
     const bridge = window.pokeidleShell;
@@ -99,6 +111,15 @@ export default function App() {
     }
   };
 
+  const handleToggleTheme = () => {
+    const nextTheme = state.settings.theme === 'dark' ? 'light' : 'dark';
+    if (bridge) {
+      void bridge.updateSettings({ theme: nextTheme }).then(setState);
+    } else {
+      setState((prev) => ({ ...prev, settings: { ...prev.settings, theme: nextTheme } }));
+    }
+  };
+
   const handleAddAccount = async () => {
     if (!bridge) return;
     try {
@@ -122,14 +143,16 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-white text-[#161615] overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-canvas text-ink overflow-hidden">
       <TopBar
         accounts={state.accounts}
         layout={state.layout}
+        theme={state.settings.theme}
         novatoMedianLevel={state.settings.novatoMedianLevel}
         onSelectTab={(tab) => void setLayout({ activeTab: tab })}
         onAddAccount={() => void handleAddAccount()}
         onToggleDrawer={() => void setLayout({ drawerOpen: !state.layout.drawerOpen })}
+        onToggleTheme={handleToggleTheme}
         onOpenPokemonTab={() =>
           void setLayout({ drawerOpen: true, drawerTab: 'pokemon' })
         }
@@ -144,7 +167,11 @@ export default function App() {
       {errorBanner && (
         <div
           role="alert"
-          className="bg-[#fef1ee] border-b border-[#e3350d]/20 text-[#991b1b] text-xs px-4 py-1.5 text-center font-medium"
+          style={{
+            backgroundColor: 'var(--color-poke-soft)',
+            color: 'var(--color-poke-ink)'
+          }}
+          className="border-b border-rule text-xs px-4 py-1.5 text-center font-medium"
         >
           {errorBanner}
         </div>
@@ -169,7 +196,7 @@ export default function App() {
               onCopySummary={handleCopyText}
             />
           ) : (
-            <div className="h-full w-full bg-[#f5f5f2] flex flex-col items-center justify-center gap-3 text-xs text-[#666660]">
+            <div className="h-full w-full bg-wash flex flex-col items-center justify-center gap-3 text-xs text-muted">
               <PokeOrb size="lg" tone="live" />
               <span>Conectando {activeAccount?.config.name} ao PokeIdle...</span>
             </div>
@@ -185,6 +212,21 @@ export default function App() {
             onUpdateAccount={(patch) => {
               if (bridge) {
                 void bridge.updateAccountManual(activeAccount.config.id, patch).then(setState);
+              }
+            }}
+            onUpdateAutomation={(patch: Partial<AccountAutomationConfig>) => {
+              if (bridge) {
+                void bridge.updateAutomation(activeAccount.config.id, patch).then(setState);
+              }
+            }}
+            onTriggerManualRecovery={() => {
+              if (bridge) {
+                void bridge.triggerManualRecovery(activeAccount.config.id).then(setState);
+              }
+            }}
+            onResetDeathLoop={() => {
+              if (bridge) {
+                void bridge.resetDeathLoop(activeAccount.config.id).then(setState);
               }
             }}
             onInspectManualPokemon={(sheet: ParsedPokemonSheet) => {

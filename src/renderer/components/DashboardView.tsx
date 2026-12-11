@@ -7,7 +7,8 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
-  Trash2
+  Trash2,
+  Zap
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AccountConfig, AccountRuntimeState, MAX_ACCOUNTS } from '../../core/types';
@@ -72,10 +73,9 @@ export function DashboardView({
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-white px-7 py-8">
+    <div className="h-full overflow-y-auto bg-canvas px-7 py-8">
       <div className="max-w-5xl mx-auto space-y-8">
-        {/* Editorial Hero Header — 4-corner breathing rhythm inspired by adamperlis.com */}
-        <section className="flex flex-wrap items-end justify-between gap-6 pb-6 border-b border-[#ebebe7]">
+        <section className="flex flex-wrap items-end justify-between gap-6 pb-6 border-b border-rule">
           <div className="flex items-start gap-4">
             <PokeOrb
               size="lg"
@@ -83,10 +83,10 @@ export function DashboardView({
               className="mt-0.5"
             />
             <div className="space-y-1">
-              <h1 className="text-[22px] font-medium tracking-[-0.02em] text-[#161615] leading-tight">
+              <h1 className="text-[22px] font-medium tracking-[-0.02em] text-ink leading-tight">
                 Suas contas no PokeIdle
               </h1>
-              <p className="text-[13px] text-[#666660] max-w-md leading-relaxed">
+              <p className="text-[13px] text-muted max-w-md leading-relaxed">
                 Sessões isoladas rodando em segundo plano sem congelamento. Fechar no X envia para a
                 bandeja automaticamente.
               </p>
@@ -97,12 +97,12 @@ export function DashboardView({
             <button
               type="button"
               onClick={handleCopyDiscord}
-              className="h-9 flex items-center gap-1.5 px-3.5 rounded-full bg-[#f5f5f2] hover:bg-[#efefeb] border border-black/[0.06] text-xs font-medium text-[#161615] transition-colors cursor-pointer"
+              className="h-9 flex items-center gap-1.5 px-3.5 rounded-full bg-wash hover-chip border border-soft text-xs font-medium text-ink transition-colors cursor-pointer"
             >
               {copied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2} aria-hidden="true" />
+                <Check className="w-3.5 h-3.5 text-emerald-500" strokeWidth={2} aria-hidden="true" />
               ) : (
-                <Copy className="w-3.5 h-3.5 text-[#666660]" strokeWidth={1.75} aria-hidden="true" />
+                <Copy className="w-3.5 h-3.5 text-muted" strokeWidth={1.75} aria-hidden="true" />
               )}
               <span>{copied ? 'Copiado p/ Discord' : 'Copiar resumo'}</span>
             </button>
@@ -111,7 +111,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={onAddAccount}
-                className="h-9 flex items-center gap-1.5 px-4 rounded-full bg-[#161615] hover:bg-[#2b2b29] text-xs font-medium text-white transition-colors cursor-pointer"
+                className="h-9 flex items-center gap-1.5 px-4 rounded-full btn-cta text-xs font-medium cursor-pointer"
               >
                 <Plus className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
                 <span>Nova conta</span>
@@ -120,36 +120,46 @@ export function DashboardView({
           </div>
         </section>
 
-        {/* Minimal Hairline Telemetry Strip (Adam Perlis 4-row / horizontal stat table feel) */}
         <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <div className="flex items-baseline justify-between py-2.5 border-b border-[#ebebe7]">
-            <span className="text-xs text-[#8a8a85]">Grupo de vínculo</span>
-            <span className="font-mono-num text-sm font-medium text-[#161615]">
+          <div className="flex items-baseline justify-between py-2.5 border-b border-rule">
+            <span className="text-xs text-subtle">Grupo de vínculo</span>
+            <span className="font-mono-num text-sm font-medium text-ink">
               {accounts.length} / {MAX_ACCOUNTS} contas
             </span>
           </div>
-          <div className="flex items-baseline justify-between py-2.5 border-b border-[#ebebe7]">
-            <span className="text-xs text-[#8a8a85]">Caçando agora</span>
-            <span className="font-mono-num text-sm font-medium text-[#161615]">
+          <div className="flex items-baseline justify-between py-2.5 border-b border-rule">
+            <span className="text-xs text-subtle">Caçando agora</span>
+            <span className="font-mono-num text-sm font-medium text-ink">
               {huntingCount} {huntingCount === 1 ? 'ativa' : 'ativas'}
             </span>
           </div>
-          <div className="flex items-baseline justify-between py-2.5 border-b border-[#ebebe7] gap-3">
-            <span className="text-xs text-[#8a8a85] truncate">{nextReset.label}</span>
-            <span className="font-mono-num text-sm font-medium text-[#e3350d] shrink-0">
+          <div className="flex items-baseline justify-between py-2.5 border-b border-rule gap-3">
+            <span className="text-xs text-subtle truncate">{nextReset.label}</span>
+            <span
+              className="font-mono-num text-sm font-medium shrink-0"
+              style={{ color: 'var(--color-poke)' }}
+            >
               {formatCountdown(nextReset.remainingMs)}
             </span>
           </div>
         </section>
 
-        {/* Alert Pill Banner */}
         {alertAccounts.length > 0 && (
           <div
             role="status"
-            className="rounded-2xl bg-[#fef1ee] border border-[#e3350d]/20 px-4 py-3 flex items-center justify-between gap-3"
+            style={{
+              backgroundColor: 'var(--color-poke-soft)',
+              color: 'var(--color-poke-ink)'
+            }}
+            className="rounded-2xl border border-[var(--color-poke)]/25 px-4 py-3 flex items-center justify-between gap-3"
           >
-            <div className="flex items-center gap-2.5 text-xs text-[#991b1b]">
-              <AlertCircle className="w-4 h-4 text-[#e3350d] shrink-0" strokeWidth={1.75} aria-hidden="true" />
+            <div className="flex items-center gap-2.5 text-xs">
+              <AlertCircle
+                className="w-4 h-4 shrink-0"
+                style={{ color: 'var(--color-poke)' }}
+                strokeWidth={1.75}
+                aria-hidden="true"
+              />
               <span>
                 <strong>Atenção:</strong>{' '}
                 {alertAccounts
@@ -163,14 +173,13 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onOpenAccount(alertAccounts[0].config.id)}
-              className="px-3 py-1 rounded-full bg-white hover:bg-[#f5f5f2] border border-black/[0.08] text-xs font-medium text-[#161615] transition-colors cursor-pointer shrink-0"
+              className="px-3 py-1 rounded-full bg-surface hover-chip border border-soft text-xs font-medium text-ink transition-colors cursor-pointer shrink-0"
             >
               Abrir conta
             </button>
           </div>
         )}
 
-        {/* Gallery Mat Account Cards */}
         <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {accounts.map((acc, idx) => {
             const lvl = acc.telemetry.trainerLevel ?? acc.config.manualLevel;
@@ -179,22 +188,41 @@ export function DashboardView({
 
             const statusMeta =
               acc.status === 'hunting'
-                ? { label: 'Caçando', pill: 'bg-[#eaf6ef] text-[#166534]', dot: 'bg-emerald-500' }
+                ? {
+                    label: 'Caçando',
+                    bg: 'var(--color-sage-soft)',
+                    ink: 'var(--color-sage-ink)',
+                    dot: 'bg-emerald-500'
+                  }
                 : acc.status === 'center'
-                  ? { label: 'Centro Pokémon', pill: 'bg-[#fbf7d1] text-[#7c5c00]', dot: 'bg-amber-500' }
+                  ? {
+                      label: 'Centro Pokémon',
+                      bg: 'var(--color-sun-soft)',
+                      ink: 'var(--color-sun-ink)',
+                      dot: 'bg-amber-500'
+                    }
                   : acc.status === 'disconnected'
-                    ? { label: 'Desconectada', pill: 'bg-[#fef1ee] text-[#c8281d]', dot: 'bg-[#e3350d]' }
-                    : { label: 'Aguardando login', pill: 'bg-[#efefeb] text-[#666660]', dot: 'bg-[#8a8a85]' };
+                    ? {
+                        label: 'Desconectada',
+                        bg: 'var(--color-poke-soft)',
+                        ink: 'var(--color-poke-ink)',
+                        dot: 'bg-[#e3350d]'
+                      }
+                    : {
+                        label: 'Aguardando login',
+                        bg: 'var(--color-chip)',
+                        ink: 'var(--color-muted)',
+                        dot: 'bg-[var(--color-subtle)]'
+                      };
 
             return (
               <article
                 key={acc.config.id}
-                className="mat-card p-4 flex flex-col justify-between gap-4 transition-shadow duration-200 hover:shadow-[0_12px_28px_-16px_rgba(22,22,21,0.18)]"
+                className="mat-card p-4 flex flex-col justify-between gap-4 transition-shadow duration-200 hover:shadow-[0_12px_28px_-16px_rgba(0,0,0,0.25)]"
               >
-                {/* Top Meta Row */}
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="font-mono-num text-[11px] font-medium px-2 py-1 rounded-full bg-[#efefeb] text-[#666660] shrink-0">
+                    <span className="font-mono-num text-[11px] font-medium px-2 py-1 rounded-full bg-chip text-muted shrink-0">
                       {num}
                     </span>
                     <div className="min-w-0">
@@ -205,7 +233,7 @@ export function DashboardView({
                             onUpdateAccount(acc.config.id, { name: e.target.value })
                           }
                           aria-label={`Nome da conta ${acc.config.name}`}
-                          className="text-sm font-medium text-[#161615] bg-transparent border-b border-transparent hover:border-[#c6c6c0] focus:border-[#161615] focus:outline-none w-36 truncate transition-colors"
+                          className="text-sm font-medium text-ink bg-transparent border-b border-transparent hover:border-[var(--color-faint)] focus:border-[var(--color-ink)] focus:outline-none w-36 truncate transition-colors"
                         />
                         <button
                           type="button"
@@ -214,19 +242,35 @@ export function DashboardView({
                           }
                           aria-pressed={acc.config.hasVip}
                           title="Alternar VIP (+50% XP e Auto-Catch)"
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors cursor-pointer ${
+                          style={
                             acc.config.hasVip
-                              ? 'bg-[#f2e97c] text-[#161615]'
-                              : 'bg-[#efefeb] text-[#8a8a85] hover:text-[#161615]'
+                              ? { backgroundColor: 'var(--color-sun)', color: '#161615' }
+                              : undefined
+                          }
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors cursor-pointer ${
+                            acc.config.hasVip ? '' : 'bg-chip text-subtle hover:text-ink'
                           }`}
                         >
                           <Crown className="w-2.5 h-2.5" strokeWidth={2} aria-hidden="true" />
                           VIP
                         </button>
+                        {acc.config.automation.autoRecoverEnabled && (
+                          <span
+                            title="Recuperação automática ao morrer ligada"
+                            style={{
+                              backgroundColor: 'var(--color-sage-soft)',
+                              color: 'var(--color-sage-ink)'
+                            }}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-medium"
+                          >
+                            <Zap className="w-2.5 h-2.5" aria-hidden="true" />
+                            Auto
+                          </span>
+                        )}
                       </div>
-                      <div className="text-xs text-[#666660] mt-0.5 truncate">
+                      <div className="text-xs text-muted mt-0.5 truncate">
                         Treinador{' '}
-                        <span className="font-mono-num text-[#161615] font-medium">
+                        <span className="font-mono-num text-ink font-medium">
                           Nv {lvl.toLocaleString('pt-BR')}
                         </span>
                         {acc.telemetry.huntName ? ` · ${acc.telemetry.huntName}` : ''}
@@ -235,52 +279,61 @@ export function DashboardView({
                   </div>
 
                   <span
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 ${statusMeta.pill}`}
+                    style={{ backgroundColor: statusMeta.bg, color: statusMeta.ink }}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0"
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`} aria-hidden="true" />
                     {statusMeta.label}
                   </span>
                 </div>
 
-                {/* Inner Crisp White Stat Sheet */}
-                <div className="rounded-2xl bg-white border border-black/[0.05] px-4 py-3 space-y-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-                  <div className="flex items-center justify-between text-xs pb-2 border-b border-[#ebebe7]">
-                    <span className="text-[#8a8a85]">XP / hora</span>
-                    <span className="font-mono-num font-medium text-[#161615]">
+                <div className="inner-sheet rounded-2xl px-4 py-3 space-y-2.5">
+                  <div className="flex items-center justify-between text-xs pb-2 border-b border-rule">
+                    <span className="text-subtle">XP / hora</span>
+                    <span className="font-mono-num font-medium text-ink">
                       {formatNumber(acc.telemetry.xpPerHour)}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs pb-2 border-b border-[#ebebe7]">
-                    <span className="text-[#8a8a85]">Gold / hora</span>
-                    <span className="font-mono-num font-medium text-[#161615]">
+                  <div className="flex items-center justify-between text-xs pb-2 border-b border-rule">
+                    <span className="text-subtle">Gold / hora</span>
+                    <span className="font-mono-num font-medium text-ink">
                       {formatNumber(acc.telemetry.goldPerHour)}
                     </span>
                   </div>
                   {milestone && (
                     <div className="space-y-1.5 pt-0.5">
                       <div className="flex items-center justify-between text-xs">
-                        <span className="text-[#8a8a85]">
+                        <span className="text-subtle">
                           Próxima região ·{' '}
-                          <span className="text-[#161615] font-medium">
+                          <span className="text-ink font-medium">
                             {milestone.region} ({milestone.targetLevel.toLocaleString('pt-BR')})
                           </span>
                         </span>
-                        <span className="font-mono-num text-[11px] text-[#666660]">
+                        <span className="font-mono-num text-[11px] text-muted">
                           {milestone.progressPct}%
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-[#efefeb] overflow-hidden">
+                      <div className="h-1.5 rounded-full bg-chip overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[#e3350d] transition-all duration-300"
-                          style={{ width: `${Math.max(4, milestone.progressPct)}%` }}
+                          className="h-full rounded-full transition-all duration-300"
+                          style={{
+                            width: `${Math.max(4, milestone.progressPct)}%`,
+                            backgroundColor: 'var(--color-poke)'
+                          }}
                         />
                       </div>
                     </div>
                   )}
 
                   {acc.lastPokemon && (
-                    <div className="pt-2 border-t border-[#ebebe7] flex items-center justify-between text-[11px]">
-                      <span className="inline-flex items-center gap-1.5 text-[#8b3dcc] bg-[#f2e6fc] px-2.5 py-0.5 rounded-full font-medium">
+                    <div className="pt-2 border-t border-rule flex items-center justify-between text-[11px]">
+                      <span
+                        style={{
+                          backgroundColor: 'var(--color-lilac)',
+                          color: 'var(--color-lilac-ink)'
+                        }}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full font-medium"
+                      >
                         <Sparkles className="w-3 h-3" aria-hidden="true" />
                         {acc.lastPokemon.species} · P{acc.lastPokemon.potency} · q
                         {acc.lastPokemon.quality.toFixed(2)}
@@ -289,13 +342,12 @@ export function DashboardView({
                   )}
                 </div>
 
-                {/* Card Actions */}
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onOpenAccount(acc.config.id)}
-                      className="h-8 flex items-center gap-1.5 px-3.5 rounded-full bg-[#161615] hover:bg-[#2c2c2a] text-xs font-medium text-white transition-colors cursor-pointer"
+                      className="h-8 flex items-center gap-1.5 px-3.5 rounded-full btn-cta text-xs font-medium cursor-pointer"
                     >
                       <span>Abrir conta</span>
                       <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
@@ -306,7 +358,7 @@ export function DashboardView({
                       onClick={() => onReloadAccount(acc.config.id)}
                       aria-label={`Recarregar ${acc.config.name}`}
                       title="Recarregar aba desta conta"
-                      className="w-8 h-8 flex items-center justify-center rounded-full bg-white hover:bg-[#efefeb] border border-black/[0.06] text-[#666660] hover:text-[#161615] transition-colors cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center rounded-full bg-surface hover-chip border border-soft text-muted hover:text-ink transition-colors cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
@@ -318,7 +370,7 @@ export function DashboardView({
                       onClick={() => onRemoveAccount(acc.config.id)}
                       aria-label={`Remover ${acc.config.name}`}
                       title="Remover conta"
-                      className="w-8 h-8 flex items-center justify-center rounded-full text-[#8a8a85] hover:text-[#e3350d] hover:bg-[#fef1ee] transition-colors cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center rounded-full text-subtle hover:text-[#e3350d] transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </button>

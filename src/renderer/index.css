@@ -5,13 +5,16 @@
   --color-wash: #f5f5f2;
   --color-chip: #efefeb;
   --color-chip-hover: #e4e4df;
+  --color-surface: #ffffff;
   --color-ink: #161615;
   --color-muted: #666660;
   --color-subtle: #8a8a85;
   --color-faint: #c6c6c0;
   --color-rule: #ebebe7;
+  --color-border-soft: rgba(22, 22, 21, 0.08);
   --color-poke: #e3350d;
   --color-poke-soft: #fef1ee;
+  --color-poke-ink: #991b1b;
   --color-lilac: #f2e6fc;
   --color-lilac-ink: #8b3dcc;
   --color-sun: #f2e97c;
@@ -19,9 +22,49 @@
   --color-sun-ink: #7c5c00;
   --color-sage-soft: #eaf6ef;
   --color-sage-ink: #166534;
+  --color-sky-soft: #e8f4fd;
+  --color-sky-ink: #0369a1;
   --color-glass: #009dff;
+  --color-cta-bg: #161615;
+  --color-cta-hover: #2c2c2a;
+  --color-cta-ink: #ffffff;
+  --color-pill-float: rgba(255, 255, 255, 0.88);
+  --color-scrim: rgba(0, 0, 0, 0.28);
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+}
+
+/* Warm Obsidian Gallery Dark Mode — preserves adamperlis.com tactile restraint */
+html[data-theme='dark'] {
+  --color-canvas: #111110;
+  --color-wash: #1a1a18;
+  --color-chip: #242421;
+  --color-chip-hover: #2e2e2a;
+  --color-surface: #151513;
+  --color-ink: #f4f4f0;
+  --color-muted: #b0b0a8;
+  --color-subtle: #86867f;
+  --color-faint: #464641;
+  --color-rule: #2a2a26;
+  --color-border-soft: rgba(255, 255, 255, 0.09);
+  --color-poke: #f04b26;
+  --color-poke-soft: rgba(240, 75, 38, 0.16);
+  --color-poke-ink: #fca5a5;
+  --color-lilac: rgba(168, 85, 247, 0.18);
+  --color-lilac-ink: #d8b4fe;
+  --color-sun: #e8dc62;
+  --color-sun-soft: rgba(232, 220, 98, 0.16);
+  --color-sun-ink: #f7eb8b;
+  --color-sage-soft: rgba(16, 185, 129, 0.16);
+  --color-sage-ink: #6ee7b7;
+  --color-sky-soft: rgba(56, 189, 248, 0.16);
+  --color-sky-ink: #7dd3fc;
+  --color-glass: #38bdf8;
+  --color-cta-bg: #f4f4f0;
+  --color-cta-hover: #e2e2dc;
+  --color-cta-ink: #111110;
+  --color-pill-float: rgba(26, 26, 24, 0.9);
+  --color-scrim: rgba(0, 0, 0, 0.6);
 }
 
 * {
@@ -42,11 +85,12 @@ body,
   letter-spacing: -0.014em;
   font-size: 13px;
   line-height: 1.5;
+  transition: background-color 180ms ease, color 180ms ease;
 }
 
 ::selection {
   background-color: var(--color-sun);
-  color: var(--color-ink);
+  color: #161615;
 }
 
 .font-mono-num {
@@ -63,18 +107,44 @@ body,
   -webkit-app-region: no-drag;
 }
 
-/* Gallery mat surface inspired by adamperlis.com */
+/* Semantic surface helpers (work identically in Light & Dark modes) */
+.bg-canvas { background-color: var(--color-canvas); }
+.bg-wash { background-color: var(--color-wash); }
+.bg-chip { background-color: var(--color-chip); }
+.hover-chip:hover { background-color: var(--color-chip-hover); }
+.bg-surface { background-color: var(--color-surface); }
+.text-ink { color: var(--color-ink); }
+.text-muted { color: var(--color-muted); }
+.text-subtle { color: var(--color-subtle); }
+.border-rule { border-color: var(--color-rule); }
+.border-soft { border-color: var(--color-border-soft); }
+
+.btn-cta {
+  background-color: var(--color-cta-bg);
+  color: var(--color-cta-ink);
+  transition: background-color 150ms ease, opacity 150ms ease;
+}
+.btn-cta:hover {
+  background-color: var(--color-cta-hover);
+}
+
 .mat-card {
   background-color: var(--color-wash);
   border: 1px solid var(--color-rule);
   border-radius: 20px;
 }
 
+.inner-sheet {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-soft);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
 .pill-float {
-  background-color: rgba(255, 255, 255, 0.88);
+  background-color: var(--color-pill-float);
   backdrop-filter: blur(20px);
-  border: 1px solid rgba(22, 22, 21, 0.08);
-  box-shadow: 0 8px 24px -12px rgba(22, 22, 21, 0.16), 0 1px 2px rgba(22, 22, 21, 0.04);
+  border: 1px solid var(--color-border-soft);
+  box-shadow: 0 8px 24px -12px rgba(0, 0, 0, 0.22), 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 /* Tactile liquid-metal / porcelain Poké-Buddy sphere */
@@ -94,9 +164,9 @@ body,
     );
   box-shadow:
     inset 0 2px 3px rgba(255, 255, 255, 0.65),
-    inset 0 -3px 6px rgba(22, 22, 21, 0.18),
-    0 10px 22px -10px rgba(22, 22, 21, 0.34),
-    0 0 0 1px rgba(22, 22, 21, 0.1);
+    inset 0 -3px 6px rgba(22, 22, 21, 0.22),
+    0 10px 22px -10px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(22, 22, 21, 0.14);
 }
 
 .poke-orb-shell::after {
@@ -104,11 +174,10 @@ body,
   position: absolute;
   inset: 1px;
   border-radius: 9999px;
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, transparent 45%, rgba(0, 157, 255, 0.08) 100%);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.42) 0%, transparent 45%, rgba(0, 157, 255, 0.08) 100%);
   pointer-events: none;
 }
 
-/* Editorial 1px corner viewfinder brackets */
 .bracket-tl,
 .bracket-tr,
 .bracket-bl,
@@ -139,12 +208,8 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(22, 22, 21, 0.14);
+  background: var(--color-faint);
   border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(22, 22, 21, 0.28);
 }
 
 input[type='number']::-webkit-inner-spin-button,
