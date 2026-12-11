@@ -1,3 +1,4 @@
+import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   AccountConfig,
@@ -67,8 +68,6 @@ export default function App() {
     void bridge.getInitialState().then(setState);
     const unsubState = bridge.onStateUpdate(setState);
     const unsubPokemon = bridge.onPokemonInspected(({ accountId }) => {
-      // If the user opened a Pokemon on the active account and drawer is open,
-      // automatically switch drawer tab to 'pokemon' so the analysis appears immediately.
       setState((prev) => {
         if (prev.layout.activeTab === accountId && prev.layout.drawerOpen) {
           void bridge.setLayout({ drawerTab: 'pokemon' });
@@ -123,7 +122,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#0b0f17] text-slate-100 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-[#090914] text-slate-100 overflow-hidden">
       <TopBar
         accounts={state.accounts}
         layout={state.layout}
@@ -143,7 +142,10 @@ export default function App() {
       />
 
       {errorBanner && (
-        <div className="bg-rose-600/90 text-white text-xs px-4 py-1.5 text-center font-medium">
+        <div
+          role="alert"
+          className="bg-rose-600/95 text-white text-xs px-4 py-1.5 text-center font-semibold"
+        >
           {errorBanner}
         </div>
       )}
@@ -167,8 +169,9 @@ export default function App() {
               onCopySummary={handleCopyText}
             />
           ) : (
-            <div className="h-full w-full flex items-center justify-center text-xs text-slate-500">
-              Carregando {activeAccount?.config.name}...
+            <div className="h-full w-full bg-hud-grid flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
+              <Loader2 className="w-5 h-5 text-violet-400 animate-spin" aria-hidden="true" />
+              <span>Conectando {activeAccount?.config.name} ao PokeIdle...</span>
             </div>
           )}
         </main>

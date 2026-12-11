@@ -1,5 +1,24 @@
 @import "tailwindcss";
 
+:root {
+  --bg-canvas: #090914;
+  --bg-chrome: #0c0c1a;
+  --bg-surface: #131326;
+  --bg-surface-elevated: #1a1933;
+  --bg-input: #0b0b18;
+  --border-subtle: rgba(148, 163, 184, 0.12);
+  --border-accent: rgba(124, 58, 237, 0.38);
+  --color-primary: #7c3aed;
+  --color-secondary: #a78bfa;
+  --color-accent: #f43f5e;
+  --color-success: #10b981;
+  --color-warning: #f59e0b;
+  --color-danger: #ef4444;
+  --font-display: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
+  --font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -12,25 +31,78 @@ body,
   height: 100%;
   width: 100%;
   overflow: hidden;
-  background-color: #0b0f17;
+  background-color: var(--bg-canvas);
   color: #f1f5f9;
-  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.app-drag-region {
+  -webkit-app-region: drag;
+}
+
+.app-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* Subtle dot-grid backdrop for empty/dashboard surfaces */
+.bg-hud-grid {
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(circle at 18% 0%, rgba(124, 58, 237, 0.14), transparent 42%),
+    radial-gradient(circle at 85% 10%, rgba(244, 63, 94, 0.08), transparent 36%),
+    radial-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+/* Focus visibility for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid #8b5cf6;
+  outline-offset: 2px;
+}
+
+/* Refined scrollbars */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 5px;
+  height: 5px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #0b0f17;
+  background: transparent;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #233047;
+  background: rgba(148, 163, 184, 0.22);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #334566;
+  background: rgba(167, 139, 250, 0.45);
+}
+
+/* Hide harsh default number spinners */
+input[type='number']::-webkit-inner-spin-button,
+input[type='number']::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

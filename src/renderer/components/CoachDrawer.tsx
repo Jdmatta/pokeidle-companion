@@ -1,5 +1,16 @@
-import { Clock, Copy, Crown, Flame, Shield, Sparkles, Target } from 'lucide-react';
-import { useState } from 'react';
+import {
+  Check,
+  Clock,
+  Copy,
+  Crown,
+  Flame,
+  Info,
+  Shield,
+  Sparkles,
+  Target,
+  Zap
+} from 'lucide-react';
+import { useEffect, useState } from 'react';
 import {
   AccountConfig,
   AccountRuntimeState,
@@ -33,6 +44,13 @@ export function CoachDrawer({
   onCopyText
 }: CoachDrawerProps) {
   const [copied, setCopied] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(id);
+  }, []);
+
   const trainerLevel = account.telemetry.trainerLevel ?? account.config.manualLevel;
 
   const coach = generateLiveCoach({
@@ -43,7 +61,8 @@ export function CoachDrawer({
     activePokemonTypes: account.config.activePokemonTypes,
     inPokemonCenter: account.telemetry.inPokemonCenter,
     disconnected: account.telemetry.disconnected,
-    novatoMedianLevel
+    novatoMedianLevel,
+    now
   });
 
   const handleCopyShare = () => {
@@ -51,7 +70,7 @@ export function CoachDrawer({
       ? `Meta: ${coach.nextMilestone.region} (Nv ${coach.nextMilestone.targetLevel}) — ${coach.nextMilestone.progressPct}%`
       : 'Paldea desbloqueada';
     onCopyText(
-      `🎮 **${account.config.name}** · Nv ${trainerLevel}${account.config.hasVip ? ' [VIP]' : ''}\n${milestoneText}\n💡 ${coach.primaryAction.title}`
+      `**${account.config.name}** · Nv ${trainerLevel}${account.config.hasVip ? ' [VIP]' : ''}\n${milestoneText}\nAção: ${coach.primaryAction.title}`
     );
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
@@ -59,145 +78,206 @@ export function CoachDrawer({
 
   const tabs: Array<{ id: DrawerTab; label: string; icon: typeof Target }> = [
     { id: 'coach', label: 'Coach', icon: Target },
-    { id: 'pokemon', label: 'Pokémon', icon: Sparkles },
+    { id: 'pokemon', label: 'Poké', icon: Sparkles },
     { id: 'types', label: 'Tipos', icon: Flame },
-    { id: 'timers', label: 'Relógios', icon: Clock }
+    { id: 'timers', label: 'BRT', icon: Clock }
   ];
 
   return (
-    <aside className="w-[360px] h-full bg-[#0e1420] border-l border-[#1e293b] flex flex-col shrink-0">
-      <div className="p-2 border-b border-[#1e293b] grid grid-cols-4 gap-1">
-        {tabs.map((t) => {
-          const Icon = t.icon;
-          const active = activeTab === t.id;
-          return (
-            <button
-              key={t.id}
-              onClick={() => onChangeTab(t.id)}
-              className={`flex items-center justify-center gap-1 py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                active
-                  ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/70 border border-transparent'
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{t.label}</span>
-            </button>
-          );
-        })}
+    <aside
+      aria-label="Painel PokeIdle Companion"
+      className="w-[352px] h-full bg-[#0c0c1a] border-l border-white/[0.08] flex flex-col shrink-0 select-none"
+    >
+      {/* Segmented Navigation */}
+      <div className="p-2.5 border-b border-white/[0.07]">
+        <div
+          role="tablist"
+          aria-label="Abas do assistente"
+          className="grid grid-cols-4 gap-1 p-1 rounded-xl bg-[#070711] border border-white/[0.06]"
+        >
+          {tabs.map((t) => {
+            const Icon = t.icon;
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onChangeTab(t.id)}
+                className={`h-8 flex items-center justify-center gap-1.5 rounded-lg text-[11px] font-semibold transition-all duration-150 cursor-pointer whitespace-nowrap ${
+                  active
+                    ? 'bg-violet-600/25 text-white shadow-[inset_0_0_0_1px_rgba(167,139,250,0.4)]'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>{t.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3">
+      {/* Panel Body */}
+      <div className="flex-1 overflow-y-auto p-3.5">
         {activeTab === 'coach' && (
-          <div className="space-y-3 text-xs">
-            <div className="rounded-xl bg-[#131a26] border border-[#233047] p-3 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="text-slate-400">Nível:</span>
-                <input
-                  type="number"
-                  min={1}
-                  value={trainerLevel}
-                  onChange={(e) =>
-                    onUpdateAccount({
-                      manualLevel: Math.max(1, Number(e.target.value) || 1)
-                    })
-                  }
-                  className="w-20 bg-[#0b0f17] border border-slate-700 rounded px-2 py-0.5 text-white font-mono font-bold"
-                />
+          <div className="space-y-4">
+            {/* Compact Trainer Bar */}
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.07]">
+              <div className="flex items-center gap-2 min-w-0">
+                <label
+                  htmlFor="coach-level-input"
+                  className="text-[11px] font-medium text-slate-400 shrink-0"
+                >
+                  Treinador
+                </label>
+                <div className="flex items-center rounded-lg bg-[#141428] border border-white/[0.1] focus-within:border-violet-400 px-2 py-1">
+                  <span className="text-[10px] font-mono-num text-slate-400 mr-1">Nv</span>
+                  <input
+                    id="coach-level-input"
+                    type="number"
+                    min={1}
+                    value={trainerLevel}
+                    onChange={(e) =>
+                      onUpdateAccount({
+                        manualLevel: Math.max(1, Number(e.target.value) || 1)
+                      })
+                    }
+                    className="w-14 bg-transparent text-xs font-mono-num font-bold text-white focus:outline-none"
+                  />
+                </div>
               </div>
 
               <button
+                type="button"
+                aria-pressed={account.config.hasVip}
                 onClick={() => onUpdateAccount({ hasVip: !account.config.hasVip })}
-                className={`flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-semibold border cursor-pointer ${
+                className={`h-7 flex items-center gap-1.5 px-2.5 rounded-lg text-[11px] font-semibold border transition-colors cursor-pointer shrink-0 ${
                   account.config.hasVip
-                    ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
-                    : 'bg-slate-800 text-slate-400 border-slate-700'
+                    ? 'bg-sky-500/15 text-sky-200 border-sky-400/40'
+                    : 'bg-white/[0.04] text-slate-400 border-white/[0.08] hover:text-slate-200'
                 }`}
               >
-                <Crown className="w-3 h-3" />
-                {account.config.hasVip ? 'VIP +50% XP' : 'Sem VIP'}
+                <Crown className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} aria-hidden="true" />
+                <span>{account.config.hasVip ? 'VIP +50%' : 'Free'}</span>
               </button>
             </div>
 
-            <div
-              className={`rounded-xl border p-3.5 space-y-1.5 ${
+            {/* Hero Action Card */}
+            <section
+              className={`relative rounded-2xl border p-4 space-y-2 overflow-hidden ${
                 coach.primaryAction.severity === 'critical'
-                  ? 'bg-rose-500/15 border-rose-500/40'
+                  ? 'bg-gradient-to-br from-rose-500/20 via-[#191326] to-[#131326] border-rose-500/45'
                   : coach.primaryAction.severity === 'warn'
-                    ? 'bg-amber-500/15 border-amber-500/40'
-                    : 'bg-emerald-500/10 border-emerald-500/35'
+                    ? 'bg-gradient-to-br from-amber-500/15 via-[#191626] to-[#131326] border-amber-400/40'
+                    : 'bg-gradient-to-br from-violet-600/20 via-[#16152c] to-[#121224] border-violet-400/35'
               }`}
             >
-              <div className="text-[10px] uppercase tracking-wider font-bold text-emerald-300">
-                Ação de agora
+              <div className="flex items-center gap-1.5 text-[10px] font-display font-bold uppercase tracking-widest text-violet-300">
+                <Zap className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <span>Prioridade agora</span>
               </div>
-              <div className="text-sm font-bold text-white">{coach.primaryAction.title}</div>
-              <p className="text-slate-200 leading-relaxed text-[11px]">
+              <h2 className="font-display text-[15px] font-bold text-white leading-snug">
+                {coach.primaryAction.title}
+              </h2>
+              <p className="text-xs text-slate-300 leading-relaxed">
                 {coach.primaryAction.detail}
               </p>
-            </div>
+            </section>
 
+            {/* Region Progress Milestone */}
             {coach.nextMilestone && (
-              <div className="rounded-xl bg-[#131a26] border border-[#233047] p-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-white">
-                    Meta: {coach.nextMilestone.region} (Nv{' '}
-                    {coach.nextMilestone.targetLevel.toLocaleString('pt-BR')})
-                  </span>
-                  <span className="font-mono text-emerald-300">
+              <section className="rounded-xl bg-[#131326] border border-white/[0.08] p-3.5 space-y-2.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">
+                      Próximo marco do Mapa
+                    </div>
+                    <div className="font-display text-sm font-bold text-white mt-0.5">
+                      {coach.nextMilestone.region}{' '}
+                      <span className="font-mono-num text-xs text-violet-300 font-semibold">
+                        Nv {coach.nextMilestone.targetLevel.toLocaleString('pt-BR')}
+                      </span>
+                    </div>
+                  </div>
+                  <span className="font-mono-num text-sm font-bold text-violet-200">
                     {coach.nextMilestone.progressPct}%
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-[#0b0f17] overflow-hidden border border-slate-800">
+
+                <div className="h-2 rounded-full bg-[#080812] overflow-hidden p-[1px]">
                   <div
-                    className="h-full bg-emerald-500 transition-all"
-                    style={{ width: `${Math.max(3, coach.nextMilestone.progressPct)}%` }}
+                    className="h-full rounded-full bg-gradient-to-r from-violet-600 via-purple-500 to-rose-400 transition-all duration-300"
+                    style={{ width: `${Math.max(4, coach.nextMilestone.progressPct)}%` }}
                   />
                 </div>
-                <div className="flex items-center justify-between text-[11px] text-slate-400">
-                  <span>
-                    Falta {coach.nextMilestone.xpRemaining.toLocaleString('pt-BR')} XP
-                  </span>
-                  <span>
+
+                <div className="flex items-center justify-between text-[11px] text-slate-400 font-mono-num">
+                  <span>-{coach.nextMilestone.xpRemaining.toLocaleString('pt-BR')} XP</span>
+                  <span className="text-slate-300">
                     {coach.nextMilestone.etaHours !== null
-                      ? `~${coach.nextMilestone.etaHours.toFixed(1)}h no ritmo atual`
+                      ? `~${coach.nextMilestone.etaHours.toFixed(1)}h`
                       : 'Curva cúbica'}
                   </span>
                 </div>
-              </div>
+              </section>
             )}
 
-            <div className="space-y-2">
+            {/* Quick Contextual Tips (max 2, zero checklist clutter) */}
+            <section className="rounded-xl bg-[#131326] border border-white/[0.08] divide-y divide-white/[0.06]">
               {coach.quickTips.map((tip) => (
-                <div
-                  key={tip.id}
-                  className="rounded-xl bg-[#131a26] border border-[#233047] p-3 space-y-1"
-                >
-                  <div className="font-semibold text-slate-100 flex items-center gap-1.5">
-                    <Shield className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                    <span>{tip.title}</span>
+                <div key={tip.id} className="p-3.5 flex items-start gap-2.5">
+                  <div
+                    className={`mt-0.5 w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
+                      tip.severity === 'warn'
+                        ? 'bg-amber-500/15 text-amber-300'
+                        : 'bg-violet-500/15 text-violet-300'
+                    }`}
+                  >
+                    {tip.severity === 'warn' ? (
+                      <Shield className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    ) : (
+                      <Info className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
+                    )}
                   </div>
-                  <p className="text-[11px] text-slate-400 leading-relaxed">{tip.detail}</p>
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-xs font-semibold text-slate-100 leading-snug">
+                      {tip.title}
+                    </div>
+                    <p className="text-[11px] text-slate-400 leading-relaxed">{tip.detail}</p>
+                  </div>
                 </div>
               ))}
-            </div>
+            </section>
 
-            <div className="rounded-xl bg-[#131a26] border border-[#233047] p-3 flex items-center justify-between text-[11px]">
-              <span className="text-slate-400">
-                Próx. virada: <strong className="text-slate-200">{coach.nextReset.label}</strong>
-              </span>
-              <span className="font-mono text-emerald-300">
-                {formatCountdown(coach.nextReset.remainingMs)}
-              </span>
-            </div>
+            {/* Live Next Reset + Share */}
+            <div className="space-y-2.5 pt-1">
+              <div className="rounded-xl bg-[#131326] border border-white/[0.08] px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <Clock className="w-3.5 h-3.5 text-violet-400 shrink-0" aria-hidden="true" />
+                  <span className="text-[11px] text-slate-300 truncate">
+                    {coach.nextReset.label}
+                  </span>
+                </div>
+                <span className="font-mono-num text-xs font-bold text-emerald-300 shrink-0">
+                  {formatCountdown(coach.nextReset.remainingMs)}
+                </span>
+              </div>
 
-            <button
-              onClick={handleCopyShare}
-              className="w-full py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer"
-            >
-              <Copy className="w-3.5 h-3.5" />
-              <span>{copied ? 'Resumo copiado!' : 'Copiar status para amigos'}</span>
-            </button>
+              <button
+                type="button"
+                onClick={handleCopyShare}
+                className="w-full h-9 rounded-xl bg-white/[0.05] hover:bg-white/[0.09] border border-white/[0.08] text-xs font-semibold text-slate-200 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                {copied ? (
+                  <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5 text-slate-400" strokeWidth={1.75} aria-hidden="true" />
+                )}
+                <span>{copied ? 'Status copiado!' : 'Copiar status p/ amigos'}</span>
+              </button>
+            </div>
           </div>
         )}
 
