@@ -24,6 +24,7 @@ interface CoachChatTabProps {
     history: CoachChatMessage[]
   ) => Promise<{ content: string; sources: string[]; engineLabel: string }>;
   onOpenSettings: () => void;
+  fullHeight?: boolean;
 }
 
 /**
@@ -113,7 +114,8 @@ export function CoachChatTab({
   messages,
   onMessagesChange,
   onAskCoach,
-  onOpenSettings
+  onOpenSettings,
+  fullHeight = false
 }: CoachChatTabProps) {
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
@@ -176,7 +178,11 @@ export function CoachChatTab({
   };
 
   return (
-    <div className="flex flex-col h-[calc(100vh-186px)] min-h-[380px] text-xs">
+    <div
+      className={`flex flex-col text-xs ${
+        fullHeight ? 'h-full min-h-0' : 'h-[calc(100vh-186px)] min-h-[380px]'
+      }`}
+    >
       {/* Agent Engine Bar */}
       <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-rule shrink-0">
         <div className="flex items-center gap-2 min-w-0">

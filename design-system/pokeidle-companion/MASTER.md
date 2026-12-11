@@ -1,29 +1,31 @@
-# Design System Master File — PokeIdle Companion
+# Design System Master File — PokeIdle Companion (v2.0.0)
 
-**Direction:** Warm Gallery Minimalism (`adamperlis.com` reference) × Tactile Pokémon Field Instrument
+**Direction:** Linear / Raycast Dark Charcoal Desktop Workspace × Tactile Pokémon Field Instrument (`PokeOrb`)
 **Modes:**
-- **Light Gallery Canvas** (`html` default): Pure `#FFFFFF` canvas, Warm Stone mats (`#F5F5F2`, `#EFEFEB`), charcoal ink `#161615`.
-- **Warm Obsidian Night Mode** (`html[data-theme='dark']`): Warm charcoal obsidian `#111110` canvas, stone-dark mats (`#1A1A18`, `#242421`), inner sheets `#151513`, warm parchment ink `#F4F4F0`, soft hairline rules `#2A2A26`. Zero harsh neon gamer glare.
+- **Dark Charcoal Workspace** (`html[data-theme='dark']`, default): Deep charcoal sidebar `#101013`, primary canvas `#151519`, elevated cards `#1b1b20`, inner sheets `#18181d`, crisp `rgba(255,255,255,0.08)` hairlines, high-legibility `#eeeef2` ink, subtle violet accent `#8b5cf6` / `#c4b5fd`.
+- **Linear Light Mode** (`:root` toggle): Crisp `#ffffff` canvas, `#f6f6f7` sidebar, `#f4f4f6` wash, `#141417` ink, `#7c3aed` violet accent.
 
 ## Semantic Tokens (`src/renderer/index.css`)
-- **Canvas:** `#FFFFFF` / `#111110` (`--color-canvas`)
-- **Surface Wash / Mat:** `#F5F5F2` / `#1A1A18` (`--color-wash`)
-- **Inner Sheet:** `#FFFFFF` / `#151513` (`--color-surface`)
-- **Chip / Index Pill:** `#EFEFEB` / `#242421` (`--color-chip`)
-- **Primary Ink:** `#161615` / `#F4F4F0` (`--color-ink`)
-- **Muted Body Text:** `#666660` / `#B0B0A8` (`--color-muted`)
-- **Subtle Caption:** `#8A8A85` / `#86867F` (`--color-subtle`)
-- **Hairline Rule:** `#EBEBE7` / `#2A2A26` (`--color-rule`)
-- **Poké Crimson Accent:** `#E3350D` / `#F04B26` (`--color-poke`)
-- **Master/Rare Lilac:** `#F2E6FC` / `rgba(168,85,247,0.18)` (`--color-lilac`)
-- **Pikachu Butter Sun:** `#F2E97C` / `#E8DC62` (`--color-sun`)
-- **Focus Ring:** `#009DFF` / `#38BDF8` (`--color-glass`)
+- **Sidebar:** `#101013` / `#f6f6f7` (`--color-sidebar`)
+- **Canvas:** `#151519` / `#ffffff` (`--color-canvas`)
+- **Wash / Card:** `#1b1b20` / `#f4f4f6` (`--color-wash`)
+- **Inner Sheet:** `#18181d` / `#ffffff` (`--color-surface`)
+- **Chip / Active Nav:** `#23232a` / `#ebebef` (`--color-chip`)
+- **Primary Ink:** `#eeeef2` / `#141417` (`--color-ink`)
+- **Muted Text:** `#9e9eab` / `#5e5e68` (`--color-muted`)
+- **Subtle Caption:** `#6e6e7a` / `#868692` (`--color-subtle`)
+- **Hairline Rule:** `rgba(255,255,255,0.08)` / `#e7e7ec` (`--color-rule`)
+- **Violet Accent / CTA:** `#8b5cf6` / `#7c3aed` (`--color-accent`, `--color-cta-bg`)
+- **Alert Crimson:** `#f0523a` / `#e3350d` (`--color-poke`)
+- **VIP Sun:** `#eab308` / `#f2e97c` (`--color-sun`)
+- **Live Emerald:** `rgba(34,197,94,0.14)` / `#4ade80` (`--color-sage-soft`, `--color-sage-ink`)
+
+## Shell Architecture
+- **TopBar (`38px`):** Frameless draggable header (`titleBarOverlay` synchronized to theme) with active section breadcrumb, workspace account context selector, auto-update pill, scanned Pokémon pill, theme toggle, and `Ctrl+H` right-drawer toggle on game tabs.
+- **Left Sidebar (`216px` open / `56px` collapsed):** Workspace nav (`Início`, `Atividade`, `Automação`, `Coach IA`), `Minhas contas (X/4)` with live status dot + Nv + real per-account RAM MB + `+ Nova conta`, `Lives oficiais` (`Twitch` & `Kick` with online counters), and bottom `Configurações` + `Sessão local`.
+- **Main Stage:** Full-width 2-column workspace views OR native PokeIdle `WebContentsView` paired with the collapsible `372px` right `CoachDrawer`.
+- **Status Footer (`26px`):** Real-time `CPU % · RAM · contas · Script WS` from `app.getAppMetrics()` + `Atividade & logs` and version links.
 
 ## Typography
-- **Sans:** SF Pro / Inter neo-grotesque, sentence case, tight tracking (`-0.014em`), weights 400–600.
-- **Mono:** JetBrains Mono with `tabular-nums` for levels, XP/h, Gold budgets, capture ROI, IVs, index pills (`01`–`04`), and BRT clocks.
-
-## Motifs
-- **Poké-Orb Companion (`PokeOrb`)**: tactile liquid-chrome/porcelain Pokéball sphere with specular sheen and status LED paired with a floating frosted speech bubble.
-- **Editorial Viewfinder Brackets**: `1px` corner marks (`--color-faint`) inside the Pokédex auto-scanner frame.
-- **Floating Circular Controls**: `rounded-full` controls on a frameless draggable titlebar with native Windows `titleBarOverlay` synchronized to Light/Dark mode.
+- **Sans:** Inter / SF Pro / system-ui, sentence case, tight tracking (`-0.012em`), weights 400–600.
+- **Mono:** JetBrains Mono with `tabular-nums` for CPU/RAM metrics, levels, XP/h, Gold budgets, channel points, capture ROI, IVs, and BRT clocks.

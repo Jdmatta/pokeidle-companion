@@ -2,6 +2,7 @@ import {
   BrowserWindow,
   Notification,
   WebContentsView,
+  app,
   ipcMain,
   safeStorage,
   shell
@@ -30,6 +31,7 @@ import {
   HuntCatalogEntry,
   ParsedPokemonSheet,
   ShellLayout,
+  SystemMetrics,
   ThemeMode,
   UpdateState
 } from '../core/types';
@@ -37,8 +39,21 @@ import { PortableAutoUpdater } from './auto-updater';
 import { askCoachAgent } from './coach-agent';
 import { AppStore } from './store';
 
-export const TOP_BAR_HEIGHT = 48;
+export const TOP_BAR_HEIGHT = 38;
+export const FOOTER_HEIGHT = 26;
+export const SIDEBAR_WIDTH_OPEN = 216;
+export const SIDEBAR_WIDTH_COLLAPSED = 56;
 export const DRAWER_WIDTH = 372;
+
+const WORKSPACE_SECTIONS = new Set([
+  'dashboard',
+  'activity',
+  'auto',
+  'coach',
+  'twitch',
+  'kick',
+  'settings'
+]);
 
 const ALLOWED_ORIGINS = new Set([
   'pokeidle.io',
@@ -113,9 +128,17 @@ export class WindowManager {
   private liveWindows = new Map<string, BrowserWindow>();
   private alertedLiveKeys = new Set<string>();
   private liveAlertTimer: ReturnType<typeof setInterval> | null = null;
+  private metricsTimer: ReturnType<typeof setInterval> | null = null;
+  private systemMetrics: SystemMetrics = {
+    cpuPercent: 0,
+    totalMemoryMb: 0,
+    openAccountsCount: 0
+  };
   private runtimeMap = new Map<string, AccountRuntimeState>();
   private layout: ShellLayout = {
     activeTab: 'dashboard',
+    selectedAccountId: 'acc-1',
+    sidebarCollapsed: false,
     drawerOpen: true,
     drawerTab: 'coach'
   };
@@ -126,7 +149,7 @@ export class WindowManager {
   private updater: PortableAutoUpdater | null = null;
   private updateState: UpdateState = {
     status: 'idle',
-    currentVersion: '1.3.1',
+    currentVersion: '2.0.0',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -157,11 +180,13 @@ export class WindowManager {
         lastPokemon: null,
         pokemonHistory: [],
         status: 'idle',
-        isLoaded: false
+        isLoaded: false,
+        memoryMb: null
       });
     }
     if (cfg.accounts.length > 0) {
       this.layout.activeTab = cfg.accounts[0].id;
+      this.layout.selectedAccountId = cfg.accounts[0].id;
     }
   }
 
@@ -172,10 +197,49 @@ export class WindowManager {
         clearInterval(this.liveAlertTimer);
         this.liveAlertTimer = null;
       }
+      if (this.metricsTimer) {
+        clearInterval(this.metricsTimer);
+        this.metricsTimer = null;
+      }
       for (const win of this.liveWindows.values()) {
         if (!win.isDestroyed()) win.destroy();
       }
       this.liveWindows.clear();
+    }
+  }
+
+  private sampleSystemMetrics(): void {
+    try {
+      const metrics = app.getAppMetrics();
+      let cpu = 0;
+      let totalKb = 0;
+      const memByPid = new Map<number, number>();
+      for (const m of metrics) {
+        cpu += m.cpu?.percentCPUUsage ?? 0;
+        const workingKb = m.memory?.workingSetSize ?? 0;
+        totalKb += workingKb;
+        memByPid.set(m.pid, Math.round(workingKb / 1024));
+      }
+
+      for (const [accId, view] of this.views.entries()) {
+        const rt = this.runtimeMap.get(accId);
+        if (!rt) continue;
+        try {
+          const pid = view.webContents.getOSProcessId();
+          rt.memoryMb = memByPid.get(pid) ?? rt.memoryMb;
+        } catch {
+          // ignore
+        }
+      }
+
+      this.systemMetrics = {
+        cpuPercent: Number(Math.min(100, cpu).toFixed(1)),
+        totalMemoryMb: Math.round(totalKb / 1024),
+        openAccountsCount: this.views.size
+      };
+      this.broadcastState();
+    } catch {
+      // ignore metrics sampling errors
     }
   }
 
@@ -217,9 +281,11 @@ export class WindowManager {
 
     const rt = this.runtimeMap.get(accountId);
     const accName = rt?.config.name ?? accountId;
+    const viewerCfg = this.store.getConfig().settings.liveViewer;
     const existing = this.liveWindows.get(accountId);
     if (existing && !existing.isDestroyed()) {
       if (existing.isMinimized()) existing.restore();
+      existing.webContents.setAudioMuted(viewerCfg.muted);
       existing.show();
       existing.focus();
       void existing.loadURL(url);
@@ -228,11 +294,11 @@ export class WindowManager {
 
     const isDark = this.store.getConfig().settings.theme === 'dark';
     const liveWin = new BrowserWindow({
-      width: 1020,
-      height: 680,
-      minWidth: 640,
-      minHeight: 420,
-      backgroundColor: isDark ? '#111110' : '#ffffff',
+      width: viewerCfg.compactMode ? 680 : 1040,
+      height: viewerCfg.compactMode ? 430 : 680,
+      minWidth: 480,
+      minHeight: 320,
+      backgroundColor: isDark ? '#101013' : '#ffffff',
       icon: this.options.iconPath,
       title: `Live (${accName}) — PokeIdle Companion`,
       autoHideMenuBar: true,
@@ -246,6 +312,7 @@ export class WindowManager {
     });
 
     liveWin.webContents.setBackgroundThrottling(false);
+    liveWin.webContents.setAudioMuted(viewerCfg.muted);
     liveWin.on('closed', () => {
       if (this.liveWindows.get(accountId) === liveWin) {
         this.liveWindows.delete(accountId);
@@ -271,11 +338,11 @@ export class WindowManager {
   private applyWindowTheme(theme: ThemeMode): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     const isDark = theme === 'dark';
-    this.mainWindow.setBackgroundColor(isDark ? '#111110' : '#ffffff');
+    this.mainWindow.setBackgroundColor(isDark ? '#101013' : '#ffffff');
     try {
       this.mainWindow.setTitleBarOverlay({
-        color: isDark ? '#111110' : '#ffffff',
-        symbolColor: isDark ? '#f4f4f0' : '#161615',
+        color: isDark ? '#101013' : '#ffffff',
+        symbolColor: isDark ? '#e8e8ee' : '#161615',
         height: TOP_BAR_HEIGHT
       });
     } catch {
@@ -288,19 +355,19 @@ export class WindowManager {
     const isDark = theme === 'dark';
 
     const win = new BrowserWindow({
-      width: 1380,
-      height: 860,
-      minWidth: 1040,
+      width: 1420,
+      height: 880,
+      minWidth: 1060,
       minHeight: 680,
       show: !hidden,
-      backgroundColor: isDark ? '#111110' : '#ffffff',
+      backgroundColor: isDark ? '#101013' : '#ffffff',
       icon: this.options.iconPath,
       title: 'PokeIdle Companion',
       autoHideMenuBar: true,
       titleBarStyle: 'hidden',
       titleBarOverlay: {
-        color: isDark ? '#111110' : '#ffffff',
-        symbolColor: isDark ? '#f4f4f0' : '#161615',
+        color: isDark ? '#101013' : '#ffffff',
+        symbolColor: isDark ? '#e8e8ee' : '#161615',
         height: TOP_BAR_HEIGHT
       },
       webPreferences: {
@@ -358,6 +425,10 @@ export class WindowManager {
       if (!this.liveAlertTimer) {
         this.liveAlertTimer = setInterval(() => this.checkLiveBonusAlerts(), 60_000);
       }
+      if (!this.metricsTimer) {
+        this.sampleSystemMetrics();
+        this.metricsTimer = setInterval(() => this.sampleSystemMetrics(), 5_000);
+      }
     }
 
     return win;
@@ -372,8 +443,10 @@ export class WindowManager {
   }
 
   public reloadActiveAccount(): void {
-    if (this.layout.activeTab === 'dashboard') return;
-    const view = this.views.get(this.layout.activeTab);
+    const targetId = WORKSPACE_SECTIONS.has(this.layout.activeTab)
+      ? this.layout.selectedAccountId
+      : this.layout.activeTab;
+    const view = this.views.get(targetId);
     if (view) {
       view.webContents.reload();
     }
@@ -391,7 +464,8 @@ export class WindowManager {
           lastPokemon: null,
           pokemonHistory: [],
           status: 'idle' as const,
-          isLoaded: false
+          isLoaded: false,
+          memoryMb: null
         }
       );
     });
@@ -399,7 +473,8 @@ export class WindowManager {
       accounts,
       settings: cfg.settings,
       layout: { ...this.layout },
-      update: { ...this.updateState }
+      update: { ...this.updateState },
+      systemMetrics: { ...this.systemMetrics }
     };
   }
 
@@ -486,19 +561,21 @@ export class WindowManager {
   private updateViewBounds(): void {
     if (!this.mainWindow || this.mainWindow.isDestroyed()) return;
     const [contentWidth, contentHeight] = this.mainWindow.getContentSize();
-    const drawerW = this.layout.drawerOpen ? DRAWER_WIDTH : 0;
-    const viewWidth = Math.max(320, contentWidth - drawerW);
-    const viewHeight = Math.max(200, contentHeight - TOP_BAR_HEIGHT);
+    const sidebarW = this.layout.sidebarCollapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_OPEN;
+    const isGameTab = !WORKSPACE_SECTIONS.has(this.layout.activeTab);
+    const drawerW = isGameTab && this.layout.drawerOpen ? DRAWER_WIDTH : 0;
+    const viewWidth = Math.max(320, contentWidth - sidebarW - drawerW);
+    const viewHeight = Math.max(200, contentHeight - TOP_BAR_HEIGHT - FOOTER_HEIGHT);
 
     for (const [accId, view] of this.views.entries()) {
       const shouldShow =
         !this.modalOverlayOpen &&
-        this.layout.activeTab !== 'dashboard' &&
+        isGameTab &&
         this.layout.activeTab === accId;
       view.setVisible(shouldShow);
       if (shouldShow) {
         view.setBounds({
-          x: 0,
+          x: sidebarW,
           y: TOP_BAR_HEIGHT,
           width: viewWidth,
           height: viewHeight
@@ -789,7 +866,11 @@ export class WindowManager {
 
     ipcMain.handle('shell:set-layout', (e, patch: Partial<ShellLayout>) => {
       assertShellSender(e);
-      this.layout = { ...this.layout, ...patch };
+      const nextLayout = { ...this.layout, ...patch };
+      if (patch.activeTab && !WORKSPACE_SECTIONS.has(patch.activeTab)) {
+        nextLayout.selectedAccountId = patch.activeTab;
+      }
+      this.layout = nextLayout;
       this.updateViewBounds();
       this.broadcastState();
       return this.layout;
@@ -811,10 +892,12 @@ export class WindowManager {
         lastPokemon: null,
         pokemonHistory: [],
         status: 'idle',
-        isLoaded: false
+        isLoaded: false,
+        memoryMb: null
       });
       this.ensureAccountView(acc);
       this.layout.activeTab = acc.id;
+      this.layout.selectedAccountId = acc.id;
       this.updateViewBounds();
       this.broadcastState();
       return this.getAppState();
@@ -848,6 +931,9 @@ export class WindowManager {
       this.runtimeMap.delete(id);
       if (this.layout.activeTab === id) {
         this.layout.activeTab = nextCfg.accounts[0]?.id ?? 'dashboard';
+      }
+      if (this.layout.selectedAccountId === id) {
+        this.layout.selectedAccountId = nextCfg.accounts[0]?.id ?? 'acc-1';
       }
       this.updateViewBounds();
       this.broadcastState();
@@ -930,6 +1016,11 @@ export class WindowManager {
       const next = this.store.updateSettings(patch);
       if (next.theme !== prev.theme) {
         this.applyWindowTheme(next.theme);
+      }
+      if (next.liveViewer.muted !== prev.liveViewer.muted) {
+        for (const win of this.liveWindows.values()) {
+          if (!win.isDestroyed()) win.webContents.setAudioMuted(next.liveViewer.muted);
+        }
       }
       if (next.pokeidleUrl !== prev.pokeidleUrl && isAllowedNavigationUrl(next.pokeidleUrl)) {
         for (const view of this.views.values()) {

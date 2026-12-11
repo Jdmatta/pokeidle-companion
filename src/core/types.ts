@@ -208,6 +208,22 @@ export interface AccountTelemetry {
   updatedAt: number;
 }
 
+export interface LiveChannelPreference {
+  favorite?: boolean;
+  points?: number;
+}
+
+export interface LiveViewerSettings {
+  compactMode: boolean;
+  muted: boolean;
+}
+
+export interface SystemMetrics {
+  cpuPercent: number;
+  totalMemoryMb: number;
+  openAccountsCount: number;
+}
+
 export interface AccountConfig {
   id: string;
   name: string;
@@ -215,6 +231,7 @@ export interface AccountConfig {
   hasVip: boolean;
   activePokemonTypes: PokemonType[];
   automation: AccountAutomationConfig;
+  liveChannelPrefs?: Record<string, LiveChannelPreference>;
 }
 
 export interface AccountRuntimeState {
@@ -225,6 +242,7 @@ export interface AccountRuntimeState {
   pokemonHistory: ParsedPokemonSheet[];
   status: 'hunting' | 'center' | 'disconnected' | 'idle';
   isLoaded: boolean;
+  memoryMb: number | null;
 }
 
 export interface CoachTip {
@@ -292,6 +310,7 @@ export interface AppSettings {
   autoRestartOnUpdate: boolean;
   novatoMedianLevel: number;
   ai: CoachAiConfig;
+  liveViewer: LiveViewerSettings;
 }
 
 export interface PersistedConfig {
@@ -302,8 +321,19 @@ export interface PersistedConfig {
 
 export type DrawerTab = 'coach' | 'pokemon' | 'auto' | 'lives' | 'types' | 'timers';
 
+export type WorkspaceSection =
+  | 'dashboard'
+  | 'activity'
+  | 'auto'
+  | 'coach'
+  | 'twitch'
+  | 'kick'
+  | 'settings';
+
 export interface ShellLayout {
-  activeTab: 'dashboard' | string;
+  activeTab: WorkspaceSection | string;
+  selectedAccountId: string;
+  sidebarCollapsed: boolean;
   drawerOpen: boolean;
   drawerTab: DrawerTab;
 }
@@ -313,4 +343,5 @@ export interface AppState {
   settings: AppSettings;
   layout: ShellLayout;
   update: UpdateState;
+  systemMetrics: SystemMetrics;
 }

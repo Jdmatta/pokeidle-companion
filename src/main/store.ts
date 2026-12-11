@@ -13,6 +13,8 @@ import {
   AppSettings,
   CoachAiConfig,
   CoachAiProvider,
+  LiveChannelPreference,
+  LiveViewerSettings,
   MAX_ACCOUNTS,
   PersistedConfig,
   RestockItemRule
@@ -22,6 +24,32 @@ import { NOVATO_SHIELD_DEFAULT_MEDIAN } from '../core/wiki/types';
 export { MAX_ACCOUNTS };
 
 const VALID_AI_PROVIDERS = new Set<CoachAiProvider>(['local', 'gemini', 'openai', 'ollama']);
+
+function sanitizeLiveViewer(raw: unknown): LiveViewerSettings {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<LiveViewerSettings>;
+  return {
+    compactMode: typeof obj.compactMode === 'boolean' ? obj.compactMode : true,
+    muted: typeof obj.muted === 'boolean' ? obj.muted : true
+  };
+}
+
+function sanitizeLiveChannelPrefs(raw: unknown): Record<string, LiveChannelPreference> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<string, LiveChannelPreference> = {};
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>).slice(0, 120)) {
+    if (!/^(twitch|kick):[a-zA-Z0-9_-]{1,64}$/.test(key) || !val || typeof val !== 'object') continue;
+    const v = val as Partial<LiveChannelPreference>;
+    const pts =
+      typeof v.points === 'number' && Number.isFinite(v.points) && v.points >= 0
+        ? Math.min(100_000_000, Math.floor(v.points))
+        : 0;
+    out[key] = {
+      favorite: Boolean(v.favorite),
+      points: pts
+    };
+  }
+  return out;
+}
 
 function sanitizeAiConfig(raw: unknown, hasSecret: boolean): CoachAiConfig {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<CoachAiConfig>;
@@ -111,7 +139,7 @@ export function createDefaultConfig(): PersistedConfig {
     ],
     settings: {
       pokeidleUrl: process.env.POKEIDLE_URL || 'https://pokeidle.io',
-      theme: 'light',
+      theme: 'dark',
       minimizeToTray: true,
       alertNotifications: true,
       autoUpdateEnabled: true,
@@ -122,6 +150,10 @@ export function createDefaultConfig(): PersistedConfig {
         model: DEFAULT_AI_MODELS.local,
         ollamaUrl: DEFAULT_OLLAMA_URL,
         hasApiKey: false
+      },
+      liveViewer: {
+        compactMode: true,
+        muted: true
       }
     }
   };
@@ -145,7 +177,8 @@ function sanitizeConfig(raw: unknown): PersistedConfig {
           : 10,
       hasVip: Boolean(a.hasVip),
       activePokemonTypes: Array.isArray(a.activePokemonTypes) ? a.activePokemonTypes.slice(0, 2) : ['NORMAL'],
-      automation: sanitizeAutomation((a as Partial<AccountConfig>).automation)
+      automation: sanitizeAutomation((a as Partial<AccountConfig>).automation),
+      liveChannelPrefs: sanitizeLiveChannelPrefs((a as Partial<AccountConfig>).liveChannelPrefs)
     }));
 
   const accounts = validAccounts.length > 0 ? validAccounts : fallback.accounts;
@@ -160,7 +193,7 @@ function sanitizeConfig(raw: unknown): PersistedConfig {
         typeof s.pokeidleUrl === 'string' && s.pokeidleUrl.startsWith('http')
           ? s.pokeidleUrl
           : fallback.settings.pokeidleUrl,
-      theme: s.theme === 'dark' ? 'dark' : 'light',
+      theme: s.theme === 'light' ? 'light' : 'dark',
       minimizeToTray: typeof s.minimizeToTray === 'boolean' ? s.minimizeToTray : fallback.settings.minimizeToTray,
       alertNotifications:
         typeof s.alertNotifications === 'boolean' ? s.alertNotifications : fallback.settings.alertNotifications,
@@ -172,7 +205,8 @@ function sanitizeConfig(raw: unknown): PersistedConfig {
         typeof s.novatoMedianLevel === 'number' && Number.isFinite(s.novatoMedianLevel) && s.novatoMedianLevel > 0
           ? Math.floor(s.novatoMedianLevel)
           : fallback.settings.novatoMedianLevel,
-      ai: sanitizeAiConfig(s.ai, Boolean(aiSecretEnc))
+      ai: sanitizeAiConfig(s.ai, Boolean(aiSecretEnc)),
+      liveViewer: sanitizeLiveViewer(s.liveViewer)
     },
     ...(aiSecretEnc ? { aiSecretEnc } : {})
   };
@@ -269,7 +303,10 @@ export function createStore(filePath: string) {
         ...acc,
         ...patch,
         id: acc.id,
-        automation: patch.automation ? sanitizeAutomation(patch.automation) : acc.automation
+        automation: patch.automation ? sanitizeAutomation(patch.automation) : acc.automation,
+        liveChannelPrefs: patch.liveChannelPrefs
+          ? sanitizeLiveChannelPrefs({ ...(acc.liveChannelPrefs ?? {}), ...patch.liveChannelPrefs })
+          : acc.liveChannelPrefs
       };
       return updated;
     });
@@ -310,6 +347,9 @@ export function createStore(filePath: string) {
       ai: sanitizeAiConfig(
         patch.ai ? { ...current.settings.ai, ...patch.ai } : current.settings.ai,
         Boolean(current.aiSecretEnc)
+      ),
+      liveViewer: sanitizeLiveViewer(
+        patch.liveViewer ? { ...current.settings.liveViewer, ...patch.liveViewer } : current.settings.liveViewer
       )
     };
     save({

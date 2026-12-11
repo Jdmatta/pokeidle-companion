@@ -2,28 +2,19 @@
 
 App desktop Windows **100% local** para jogar, estudar e escalar no **PokeIdle** (`https://pokeidle.io`), seguindo exatamente as fórmulas e regras oficiais da Wiki.
 
-## Recursos principais
+## Novidades da v2.0.0 — Workspace Dark Charcoal
 
-- **Multi-contas isoladas (até 4):** sessões independentes (`persist:pokeidle-<id>`) em segundo plano sem congelamento, respeitando o teto de 4 contas do grupo de vínculo da Wiki.
-- **Proteção na bandeja (System Tray):** clicar no `X` minimiza para a bandeja por padrão para nunca fechar sua hunt sem querer (`Ctrl+Q` ou menu da bandeja para sair de verdade).
-- **Modo Claro & Modo Escuro/Noturno:** estética minimalista inspirada em galeria (`adamperlis.com`) + hardware Pokémon (`PokeOrb`), com alternância em 1 clique no topo (Sol/Lua) e barra nativa sincronizada no Windows.
-- **Automação via Script WebSocket Direto (`Auto`):**
-  - Lê exatamente o estado do servidor (`gold`, `level`, `huntSlug`, estoque de poções/revives/bolas e lista completa de hunts) direto do WebSocket autenticado da sua sessão — sem precisar abrir janelas nem depender de cliques frágeis.
-  - Ao morrer na hunt, envia `centro.curar` (Enfermeira Joy) → `shop.buy` (Market NPC) → `hunt.select` (slug exato da hunt onde você estava), com botão extra **"Comprar itens agora (Script)"** para repor estoque sem sair da hunt.
-  - **Proteção estrita de Gold:** respeita **Gold máximo para gastar por ciclo** (`maxGoldToSpend`) e **Gold mínimo para manter na bolsa** (`minGoldToKeep`), com simulador ao vivo e espaçamento seguro entre comandos (≥ 1,35s).
-  - **Anti-loop de morte:** pausa a automação se morrer mais de X vezes em 5 minutos para evitar perda em cascata de 10% de XP.
-- **Coach Ao Vivo, Chat com Agente IA & Estudos (`Coach` → `Ao vivo` | `Chat IA` | `Estudos`):**
-  - **Chat com Agente Coach embutido:** tire dúvidas em tempo real lendo o estado ao vivo da sua conta + **todas as 378 seções da Wiki oficial** (RAG local gratuito e instantâneo sem precisar de API Key, ou conecte **Gemini**, **OpenAI** ou **Ollama local** com chave criptografada via DPAPI do Windows).
-  - Ação principal em tempo real + próximo marco cúbico de região + 2 dicas concisas.
-  - **Laboratório de Multiplicador de XP** (VIP, XP Boost, Guild, Twitch, Kick, Sacrifício, Atrasados).
-  - **Estudo de Captura & ROI por Pokébola** (fórmula exata da Wiki por estágio evolutivo + boosts, mostrando chance %, média de arremessos e custo médio em Gold).
-  - **5 Cadernos Táticos** (Progressão, Combate, Economia, Endgame PvE e PvP/Ginásio).
-- **Pokédex Automática & Estudo de Build (`Poké`):**
-  - Escaneia automaticamente qualquer ficha aberta no jogo (Equipe, Depot, Coleção ou Mercado) sem precisar colar texto.
-  - Exibe veredito prático, taxas reais de Gemas/Coins, desconto de IV de Speed e **Estudo de Build** (Alcance PvP, Z-Move Físico vs Especial, Investida física e ROI de Refino).
-- **Lives (Twitch & Kick) em tempo real (`Lives`):**
-  - Sincroniza `e.twitch` e `e.kick` direto do servidor: mostra contas vinculadas, timers regressivos de `+15% XP`, `+15% Captura` e `+15% Shiny`, alerta no Windows quando faltarem ≤ 15 min, radar de streamers oficiais ao vivo com pontos ativos, janela de live isolada por conta (mantendo logins separados) e planejador de pontos/pacotes (1h / 3h / 5h / 10h).
-- **Tipos & Relógios BRT:** matriz 18×18 amplificada da hunt (`×2,5`, `×5,5`, `×0,333`, `×0,167`, `×0`), Dia Sazonal, Shield do Novato e contagens regressivas oficiais BRT.
+- **Sidebar esquerda retrátil (`216px` / `56px`):** navegação rápida entre **Início**, **Atividade & Logs**, **Automação**, **Coach IA**, **Minhas contas (até 4)** com status ao vivo e uso real de RAM por conta, **Twitch**, **Kick** e **Configurações**.
+- **Estética Linear / Raycast Dark Charcoal (padrão) + Modo Claro:** paleta escura profunda (`#101013` sidebar, `#151519` canvas, `#1b1b20` cards, acento violeta `#8b5cf6`) com alternância em 1 clique no topo e barra nativa do Windows sincronizada.
+- **Telas dedicadas em 2 colunas + Inspetor lateral no jogo (`Ctrl+H`):**
+  - **Início:** painel das contas isoladas (`persist:pokeidle-<id>`) com RAM, XP/h, Gold/h, progresso de região e agenda oficial BRT.
+  - **Atividade & Logs:** linha do tempo unificada de automação + fichas escaneadas lado a lado com o visualizador persistente de `app.log`.
+  - **Automação (Script WS direto):** cura na Enfermeira Joy (`centro.curar`), compra no Market NPC (`shop.buy`) com teto de Gold (`maxGoldToSpend` / `minGoldToKeep`) e retorno automático à hunt (`hunt.select`), além de proteção anti-loop de morte.
+  - **Coach IA & Estudos:** chat em altura cheia com todas as **378 seções da Wiki oficial** indexadas localmente (BM25 grátis ou Gemini / OpenAI / Ollama com API key criptografada via DPAPI do Windows) + Laboratório de XP + Captura & ROI + 5 Cadernos Táticos.
+  - **Twitch & Kick dedicados:** lista oficial sincronizada do WebSocket do jogo, busca, favoritos, **pontos anotados editáveis** por canal, controle de janela (`Compacta 680×430` / `Normal`) e áudio (`Mudo` / `Com som`), timers de `+15% XP / Captura / Shiny` com alerta em 15 min e planejador de pacotes (`1h / 3h / 5h / 10h`).
+- **Rodapé de telemetria real (`26px`):** exibe `CPU %`, `RAM total`, contagem de contas, status `Script WS` e atalho para logs e versão.
+- **Proteção na bandeja (System Tray):** clicar no `X` minimiza para a bandeja por padrão (`Ctrl+Q` ou menu da bandeja para sair de verdade).
+- **Pokédex Automática & Estudo de Build (no painel lateral `Ctrl+H` durante o jogo):** lê fichas automaticamente sem precisar colar texto e mostra veredito, taxas de Gemas/Coins, Speed IV e Estudo de Build.
 
 ## Rodando localmente
 
@@ -46,7 +37,7 @@ npx electron . --smoke-test
 Baixe **uma única vez** o executável portátil de nome fixo:
 - https://github.com/Jdmatta/pokeidle-companion/releases/latest/download/PokeIdle-Companion.exe
 
-A partir da **v1.1.0**, o próprio `PokeIdle-Companion.exe` verifica novas releases no GitHub automaticamente, valida o hash **SHA-256**, substitui o **mesmo arquivo** com rollback de segurança e reabre atualizado preservando todas as suas contas e sessões.
+O próprio `PokeIdle-Companion.exe` verifica novas releases no GitHub automaticamente, valida o hash **SHA-256**, substitui o **mesmo arquivo** com proteção anti-loop e reabre atualizado preservando todas as suas contas e sessões.
 
 ## Gerar `.exe` portátil localmente
 

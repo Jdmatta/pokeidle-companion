@@ -44,6 +44,8 @@ interface CoachDrawerProps {
   activeTab: DrawerTab;
   aiConfig: CoachAiConfig;
   novatoMedianLevel: number;
+  chatMessages: CoachChatMessage[];
+  onChatMessagesChange: (next: CoachChatMessage[]) => void;
   onChangeTab: (tab: DrawerTab) => void;
   onUpdateAccount: (patch: Partial<AccountConfig>) => void;
   onUpdateAutomation: (patch: Partial<AccountAutomationConfig>) => void;
@@ -71,6 +73,8 @@ export function CoachDrawer({
   activeTab,
   aiConfig,
   novatoMedianLevel,
+  chatMessages,
+  onChatMessagesChange,
   onChangeTab,
   onUpdateAccount,
   onUpdateAutomation,
@@ -85,7 +89,6 @@ export function CoachDrawer({
 }: CoachDrawerProps) {
   const [copied, setCopied] = useState(false);
   const [coachView, setCoachView] = useState<'live' | 'chat' | 'studies'>('live');
-  const [chatByAccount, setChatByAccount] = useState<Record<string, CoachChatMessage[]>>({});
   const [now, setNow] = useState(() => new Date());
 
   // XP Multiplier Lab state
@@ -283,10 +286,8 @@ export function CoachDrawer({
               <CoachChatTab
                 account={account}
                 aiConfig={aiConfig}
-                messages={chatByAccount[account.config.id] ?? []}
-                onMessagesChange={(next) =>
-                  setChatByAccount((prev) => ({ ...prev, [account.config.id]: next }))
-                }
+                messages={chatMessages}
+                onMessagesChange={onChatMessagesChange}
                 onAskCoach={onAskCoach}
                 onOpenSettings={onOpenSettings}
               />

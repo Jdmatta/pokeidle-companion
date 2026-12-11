@@ -6,14 +6,33 @@ import {
   AccountConfig,
   AppSettings,
   AppState,
+  CoachChatMessage,
   DrawerTab,
+  LiveChannelPreference,
+  LiveViewerSettings,
   ParsedPokemonSheet
 } from '../core/types';
+import { ActivityPage } from './components/ActivityPage';
+import { AutoPage } from './components/AutoPage';
 import { CoachDrawer } from './components/CoachDrawer';
+import { CoachPage } from './components/CoachPage';
 import { DashboardView } from './components/DashboardView';
+import { LivePlatformPage } from './components/LivePlatformPage';
 import { PokeOrb } from './components/PokeOrb';
-import { SettingsModal } from './components/SettingsModal';
+import { SettingsPage } from './components/SettingsPage';
+import { Sidebar } from './components/Sidebar';
+import { StatusFooter } from './components/StatusFooter';
 import { TopBar } from './components/TopBar';
+
+const WORKSPACE_SECTIONS = new Set([
+  'dashboard',
+  'activity',
+  'auto',
+  'coach',
+  'twitch',
+  'kick',
+  'settings'
+]);
 
 const FALLBACK_STATE: AppState = {
   accounts: [
@@ -24,7 +43,8 @@ const FALLBACK_STATE: AppState = {
         manualLevel: 10,
         hasVip: true,
         activePokemonTypes: ['FIRE'],
-        automation: createDefaultAutomationConfig()
+        automation: createDefaultAutomationConfig(),
+        liveChannelPrefs: {}
       },
       telemetry: {
         trainerLevel: null,
@@ -49,12 +69,13 @@ const FALLBACK_STATE: AppState = {
       lastPokemon: null,
       pokemonHistory: [],
       status: 'idle',
-      isLoaded: false
+      isLoaded: false,
+      memoryMb: null
     }
   ],
   settings: {
     pokeidleUrl: 'https://pokeidle.io',
-    theme: 'light',
+    theme: 'dark',
     minimizeToTray: true,
     alertNotifications: true,
     autoUpdateEnabled: true,
@@ -65,16 +86,22 @@ const FALLBACK_STATE: AppState = {
       model: 'wiki-rag',
       ollamaUrl: 'http://localhost:11434',
       hasApiKey: false
+    },
+    liveViewer: {
+      compactMode: true,
+      muted: true
     }
   },
   layout: {
     activeTab: 'dashboard',
+    selectedAccountId: 'acc-1',
+    sidebarCollapsed: false,
     drawerOpen: true,
     drawerTab: 'coach'
   },
   update: {
     status: 'idle',
-    currentVersion: '1.3.1',
+    currentVersion: '2.0.0',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -83,13 +110,18 @@ const FALLBACK_STATE: AppState = {
     autoInstallCountdownSec: null,
     errorMessage: null,
     lastCheckedAt: null
+  },
+  systemMetrics: {
+    cpuPercent: 0,
+    totalMemoryMb: 0,
+    openAccountsCount: 0
   }
 };
 
 export default function App() {
   const [state, setState] = useState<AppState>(FALLBACK_STATE);
-  const [settingsOpen, setSettingsOpen] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [chatByAccount, setChatByAccount] = useState<Record<string, CoachChatMessage[]>>({});
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', state.settings.theme);
@@ -122,14 +154,17 @@ export default function App() {
     if (bridge) {
       await bridge.setLayout(patch);
     } else {
-      setState((prev) => ({ ...prev, layout: { ...prev.layout, ...patch } }));
-    }
-  };
-
-  const openSettings = async (open: boolean) => {
-    setSettingsOpen(open);
-    if (bridge) {
-      await bridge.setModalOverlayOpen(open);
+      setState((prev) => ({
+        ...prev,
+        layout: {
+          ...prev.layout,
+          ...patch,
+          selectedAccountId:
+            patch.activeTab && !WORKSPACE_SECTIONS.has(patch.activeTab)
+              ? patch.activeTab
+              : patch.selectedAccountId ?? prev.layout.selectedAccountId
+        }
+      }));
     }
   };
 
@@ -139,6 +174,14 @@ export default function App() {
       void bridge.updateSettings({ theme: nextTheme }).then(setState);
     } else {
       setState((prev) => ({ ...prev, settings: { ...prev.settings, theme: nextTheme } }));
+    }
+  };
+
+  const handleUpdateSettings = (patch: Partial<AppSettings>) => {
+    if (bridge) {
+      void bridge.updateSettings(patch).then(setState);
+    } else {
+      setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
     }
   };
 
@@ -153,8 +196,11 @@ export default function App() {
     }
   };
 
+  const isGameView = !WORKSPACE_SECTIONS.has(state.layout.activeTab);
   const activeAccount =
-    state.accounts.find((a) => a.config.id === state.layout.activeTab) ?? state.accounts[0];
+    state.accounts.find((a) => a.config.id === state.layout.activeTab) ??
+    state.accounts.find((a) => a.config.id === state.layout.selectedAccountId) ??
+    state.accounts[0];
 
   const handleCopyText = (text: string) => {
     if (bridge) {
@@ -164,39 +210,105 @@ export default function App() {
     }
   };
 
+  const handleUpdateAccount = (accountId: string, patch: Partial<AccountConfig>) => {
+    if (bridge) {
+      void bridge.updateAccountManual(accountId, patch).then(setState);
+    } else {
+      setState((prev) => ({
+        ...prev,
+        accounts: prev.accounts.map((a) =>
+          a.config.id === accountId ? { ...a, config: { ...a.config, ...patch } } : a
+        )
+      }));
+    }
+  };
+
+  const handleUpdateChannelPref = (
+    accountId: string,
+    channelKey: string,
+    patch: Partial<LiveChannelPreference>
+  ) => {
+    const acc = state.accounts.find((a) => a.config.id === accountId);
+    if (!acc) return;
+    const prevPrefs = acc.config.liveChannelPrefs ?? {};
+    const nextPrefs: Record<string, LiveChannelPreference> = {
+      ...prevPrefs,
+      [channelKey]: {
+        ...(prevPrefs[channelKey] ?? {}),
+        ...patch
+      }
+    };
+    handleUpdateAccount(accountId, { liveChannelPrefs: nextPrefs });
+  };
+
+  const handleUpdateLiveViewer = (patch: Partial<LiveViewerSettings>) => {
+    handleUpdateSettings({
+      liveViewer: {
+        ...state.settings.liveViewer,
+        ...patch
+      }
+    });
+  };
+
+  const handleOpenLiveChannel = (accountId: string, url: string, external: boolean) => {
+    if (!bridge) return;
+    void bridge.openLiveChannel(accountId, url, external).then((res) => {
+      if (!res.ok && res.error) {
+        setErrorBanner(res.error);
+        setTimeout(() => setErrorBanner(null), 4000);
+      }
+    });
+  };
+
+  const handleAskCoach = async (
+    accountId: string,
+    question: string,
+    history: CoachChatMessage[]
+  ) => {
+    if (!bridge) {
+      return {
+        content: 'Chat do Coach disponível no app desktop.',
+        sources: [],
+        engineLabel: 'Wiki Local'
+      };
+    }
+    return await bridge.askCoach({ accountId, question, history });
+  };
+
+  const handleApplyUpdate = () => {
+    if (!bridge) return;
+    void bridge.applyUpdateNow().then((res) => {
+      if (!res.ok && res.error) {
+        setErrorBanner(res.error);
+        setTimeout(() => setErrorBanner(null), 5000);
+      }
+    });
+  };
+
+  const activeAccountId = activeAccount?.config.id ?? state.accounts[0]?.config.id ?? 'acc-1';
+
   return (
     <div className="h-screen w-screen flex flex-col bg-canvas text-ink overflow-hidden">
       <TopBar
         accounts={state.accounts}
+        activeAccount={activeAccount}
+        isGameView={isGameView}
         layout={state.layout}
         theme={state.settings.theme}
         update={state.update}
-        novatoMedianLevel={state.settings.novatoMedianLevel}
-        onSelectTab={(tab) => void setLayout({ activeTab: tab })}
-        onAddAccount={() => void handleAddAccount()}
+        onSelectAccountContext={(accountId) => void setLayout({ selectedAccountId: accountId })}
         onToggleDrawer={() => void setLayout({ drawerOpen: !state.layout.drawerOpen })}
         onToggleTheme={handleToggleTheme}
-        onApplyUpdate={() => {
-          if (!bridge) return;
-          void bridge.applyUpdateNow().then((res) => {
-            if (!res.ok && res.error) {
-              setErrorBanner(res.error);
-              setTimeout(() => setErrorBanner(null), 5000);
-            }
-          });
-        }}
+        onApplyUpdate={handleApplyUpdate}
         onDeferUpdate={() => {
           if (bridge) void bridge.deferUpdate().then(setState);
         }}
-        onOpenPokemonTab={() =>
-          void setLayout({ drawerOpen: true, drawerTab: 'pokemon' })
-        }
+        onOpenPokemonTab={() => void setLayout({ drawerOpen: true, drawerTab: 'pokemon' })}
         onReloadActive={() => {
-          if (bridge && state.layout.activeTab !== 'dashboard') {
+          if (bridge && isGameView) {
             void bridge.reloadAccount(state.layout.activeTab);
           }
         }}
-        onOpenSettings={() => void openSettings(true)}
       />
 
       {errorBanner && (
@@ -206,17 +318,28 @@ export default function App() {
             backgroundColor: 'var(--color-poke-soft)',
             color: 'var(--color-poke-ink)'
           }}
-          className="border-b border-rule text-xs px-4 py-1.5 text-center font-medium"
+          className="border-b border-rule text-xs px-4 py-1.5 text-center font-medium shrink-0"
         >
           {errorBanner}
         </div>
       )}
 
       <div className="flex-1 flex min-h-0 relative">
+        <Sidebar
+          accounts={state.accounts}
+          layout={state.layout}
+          onSelectTab={(tab) => void setLayout({ activeTab: tab })}
+          onAddAccount={() => void handleAddAccount()}
+          onToggleCollapse={() =>
+            void setLayout({ sidebarCollapsed: !state.layout.sidebarCollapsed })
+          }
+        />
+
         <main className="flex-1 min-w-0 h-full">
-          {state.layout.activeTab === 'dashboard' ? (
+          {state.layout.activeTab === 'dashboard' && (
             <DashboardView
               accounts={state.accounts}
+              systemMetrics={state.systemMetrics}
               onOpenAccount={(id) => void setLayout({ activeTab: id })}
               onAddAccount={() => void handleAddAccount()}
               onRemoveAccount={(id) => {
@@ -225,12 +348,117 @@ export default function App() {
               onReloadAccount={(id) => {
                 if (bridge) void bridge.reloadAccount(id);
               }}
-              onUpdateAccount={(id, patch: Partial<AccountConfig>) => {
-                if (bridge) void bridge.updateAccountManual(id, patch).then(setState);
-              }}
+              onUpdateAccount={handleUpdateAccount}
               onCopySummary={handleCopyText}
             />
-          ) : (
+          )}
+
+          {state.layout.activeTab === 'activity' && (
+            <ActivityPage
+              accounts={state.accounts}
+              onLoadLogs={() =>
+                bridge
+                  ? bridge.getAppLogs(200)
+                  : Promise.resolve({ path: '', content: 'Disponível no app desktop.' })
+              }
+              onOpenLogsFolder={() => {
+                if (bridge) void bridge.openLogsFolder();
+              }}
+              onCopyText={handleCopyText}
+              onOpenPokemonInAccount={(accountId, sheet) => {
+                if (bridge) {
+                  void bridge.inspectManualPokemon(accountId, sheet).then(setState);
+                }
+                void setLayout({ activeTab: accountId, drawerOpen: true, drawerTab: 'pokemon' });
+              }}
+            />
+          )}
+
+          {state.layout.activeTab === 'auto' && activeAccount && (
+            <AutoPage
+              account={activeAccount}
+              onUpdateAutomation={(patch: Partial<AccountAutomationConfig>) => {
+                if (bridge) {
+                  void bridge.updateAutomation(activeAccount.config.id, patch).then(setState);
+                }
+              }}
+              onTriggerManual={() => {
+                if (bridge) {
+                  void bridge.triggerManualRecovery(activeAccount.config.id).then(setState);
+                }
+              }}
+              onTriggerManualBuy={() => {
+                if (bridge) {
+                  void bridge.triggerManualBuy(activeAccount.config.id).then(setState);
+                }
+              }}
+              onResetDeathLoop={() => {
+                if (bridge) {
+                  void bridge.resetDeathLoop(activeAccount.config.id).then(setState);
+                }
+              }}
+              onOpenAccountGame={(id) => void setLayout({ activeTab: id })}
+            />
+          )}
+
+          {state.layout.activeTab === 'coach' && activeAccount && (
+            <CoachPage
+              account={activeAccount}
+              aiConfig={state.settings.ai}
+              novatoMedianLevel={state.settings.novatoMedianLevel}
+              messages={chatByAccount[activeAccount.config.id] ?? []}
+              onMessagesChange={(next) =>
+                setChatByAccount((prev) => ({ ...prev, [activeAccount.config.id]: next }))
+              }
+              onAskCoach={(q, h) => handleAskCoach(activeAccount.config.id, q, h)}
+              onUpdateAccount={(patch) => handleUpdateAccount(activeAccount.config.id, patch)}
+              onOpenSettings={() => void setLayout({ activeTab: 'settings' })}
+              onCopyText={handleCopyText}
+            />
+          )}
+
+          {(state.layout.activeTab === 'twitch' || state.layout.activeTab === 'kick') &&
+            activeAccount && (
+              <LivePlatformPage
+                platform={state.layout.activeTab}
+                account={activeAccount}
+                liveViewer={state.settings.liveViewer}
+                onUpdateLiveViewer={handleUpdateLiveViewer}
+                onUpdateChannelPref={(key, patch) =>
+                  handleUpdateChannelPref(activeAccount.config.id, key, patch)
+                }
+                onOpenLiveChannel={(url, external) =>
+                  handleOpenLiveChannel(activeAccount.config.id, url, external)
+                }
+                onOpenAccountGame={(id) => void setLayout({ activeTab: id })}
+              />
+            )}
+
+          {state.layout.activeTab === 'settings' && (
+            <SettingsPage
+              settings={state.settings}
+              update={state.update}
+              selectedAccountId={activeAccount?.config.id ?? null}
+              selectedAccountName={activeAccount?.config.name ?? 'Conta'}
+              onSave={handleUpdateSettings}
+              onSetAiApiKey={(plainKey) => {
+                if (bridge) void bridge.setAiApiKey(plainKey).then(setState);
+              }}
+              onCheckForUpdates={() => {
+                if (bridge) void bridge.checkForUpdates().then(setState);
+              }}
+              onApplyUpdate={handleApplyUpdate}
+              onRequestDiagnostics={(accId) =>
+                bridge ? bridge.requestDiagnostics(accId) : Promise.resolve(null)
+              }
+              onOpenActivityLogs={() => void setLayout({ activeTab: 'activity' })}
+              onOpenLogsFolder={() => {
+                if (bridge) void bridge.openLogsFolder();
+              }}
+            />
+          )}
+
+          {isGameView && (
             <div className="h-full w-full bg-wash flex flex-col items-center justify-center gap-3 text-xs text-muted">
               <PokeOrb size="lg" tone="live" />
               <span>Conectando {activeAccount?.config.name} ao PokeIdle...</span>
@@ -238,18 +466,18 @@ export default function App() {
           )}
         </main>
 
-        {state.layout.drawerOpen && activeAccount && (
+        {isGameView && state.layout.drawerOpen && activeAccount && (
           <CoachDrawer
             account={activeAccount}
             activeTab={state.layout.drawerTab}
             aiConfig={state.settings.ai}
             novatoMedianLevel={state.settings.novatoMedianLevel}
+            chatMessages={chatByAccount[activeAccountId] ?? []}
+            onChatMessagesChange={(next) =>
+              setChatByAccount((prev) => ({ ...prev, [activeAccountId]: next }))
+            }
             onChangeTab={(drawerTab: DrawerTab) => void setLayout({ drawerTab })}
-            onUpdateAccount={(patch) => {
-              if (bridge) {
-                void bridge.updateAccountManual(activeAccount.config.id, patch).then(setState);
-              }
-            }}
+            onUpdateAccount={(patch) => handleUpdateAccount(activeAccount.config.id, patch)}
             onUpdateAutomation={(patch: Partial<AccountAutomationConfig>) => {
               if (bridge) {
                 void bridge.updateAutomation(activeAccount.config.id, patch).then(setState);
@@ -270,31 +498,11 @@ export default function App() {
                 void bridge.resetDeathLoop(activeAccount.config.id).then(setState);
               }
             }}
-            onOpenLiveChannel={(url, external) => {
-              if (bridge) {
-                void bridge.openLiveChannel(activeAccount.config.id, url, external).then((res) => {
-                  if (!res.ok && res.error) {
-                    setErrorBanner(res.error);
-                    setTimeout(() => setErrorBanner(null), 4000);
-                  }
-                });
-              }
-            }}
-            onAskCoach={async (question, history) => {
-              if (!bridge) {
-                return {
-                  content: 'Chat do Coach disponível no app desktop.',
-                  sources: [],
-                  engineLabel: 'Wiki Local'
-                };
-              }
-              return await bridge.askCoach({
-                accountId: activeAccount.config.id,
-                question,
-                history
-              });
-            }}
-            onOpenSettings={() => void openSettings(true)}
+            onOpenLiveChannel={(url, external) =>
+              handleOpenLiveChannel(activeAccount.config.id, url, external)
+            }
+            onAskCoach={(q, h) => handleAskCoach(activeAccount.config.id, q, h)}
+            onOpenSettings={() => void setLayout({ activeTab: 'settings' })}
             onInspectManualPokemon={(sheet: ParsedPokemonSheet) => {
               if (bridge) {
                 void bridge.inspectManualPokemon(activeAccount.config.id, sheet).then(setState);
@@ -305,46 +513,13 @@ export default function App() {
         )}
       </div>
 
-      {settingsOpen && (
-        <SettingsModal
-          settings={state.settings}
-          update={state.update}
-          activeAccountId={
-            state.layout.activeTab === 'dashboard' ? null : state.layout.activeTab
-          }
-          onSave={(patch: Partial<AppSettings>) => {
-            if (bridge) void bridge.updateSettings(patch).then(setState);
-          }}
-          onSetAiApiKey={(plainKey: string) => {
-            if (bridge) void bridge.setAiApiKey(plainKey).then(setState);
-          }}
-          onCheckForUpdates={() => {
-            if (bridge) void bridge.checkForUpdates().then(setState);
-          }}
-          onApplyUpdate={() => {
-            if (!bridge) return;
-            void bridge.applyUpdateNow().then((res) => {
-              if (!res.ok && res.error) {
-                setErrorBanner(res.error);
-                setTimeout(() => setErrorBanner(null), 5000);
-              }
-            });
-          }}
-          onClose={() => void openSettings(false)}
-          onRequestDiagnostics={(accId) =>
-            bridge ? bridge.requestDiagnostics(accId) : Promise.resolve(null)
-          }
-          onLoadLogs={() =>
-            bridge
-              ? bridge.getAppLogs(150)
-              : Promise.resolve({ path: '', content: 'Disponível no app desktop.' })
-          }
-          onOpenLogsFolder={() => {
-            if (bridge) void bridge.openLogsFolder();
-          }}
-          onCopyLogs={handleCopyText}
-        />
-      )}
+      <StatusFooter
+        accounts={state.accounts}
+        metrics={state.systemMetrics}
+        update={state.update}
+        onOpenActivity={() => void setLayout({ activeTab: 'activity' })}
+        onOpenSettings={() => void setLayout({ activeTab: 'settings' })}
+      />
     </div>
   );
 }

@@ -55,7 +55,8 @@ function makeAccount(): AccountRuntimeState {
     },
     pokemonHistory: [],
     status: 'hunting',
-    isLoaded: true
+    isLoaded: true,
+    memoryMb: null
   };
 }
 

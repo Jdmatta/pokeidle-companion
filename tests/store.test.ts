@@ -71,15 +71,24 @@ describe('Atomic Local Store', () => {
     expect(fs.existsSync(`${filePath}.corrupt.bak`)).toBe(true);
   });
 
-  it('persists dark mode theme and sanitized per-account automation budgets', () => {
+  it('persists theme switch, liveViewer, liveChannelPrefs, and sanitized automation budgets', () => {
     const filePath = makeTempConfigPath();
     const store = createStore(filePath);
     const cfg = store.load();
     const accId = cfg.accounts[0].id;
 
-    expect(cfg.settings.theme).toBe('light');
-    store.updateSettings({ theme: 'dark' });
+    expect(cfg.settings.theme).toBe('dark');
+    expect(cfg.settings.liveViewer).toEqual({ compactMode: true, muted: true });
+    store.updateSettings({
+      theme: 'light',
+      liveViewer: { compactMode: false, muted: false }
+    });
     store.updateAccount(accId, {
+      liveChannelPrefs: {
+        'twitch:patopapao': { favorite: true, points: 1600 },
+        'kick:streamer_01': { favorite: false, points: -50 },
+        'youtube:invalid': { favorite: true, points: 999 }
+      },
       automation: {
         ...cfg.accounts[0].automation,
         autoRecoverEnabled: true,
@@ -96,7 +105,12 @@ describe('Atomic Local Store', () => {
     });
 
     const reloaded = createStore(filePath).load();
-    expect(reloaded.settings.theme).toBe('dark');
+    expect(reloaded.settings.theme).toBe('light');
+    expect(reloaded.settings.liveViewer).toEqual({ compactMode: false, muted: false });
+    expect(reloaded.accounts[0].liveChannelPrefs).toEqual({
+      'twitch:patopapao': { favorite: true, points: 1600 },
+      'kick:streamer_01': { favorite: false, points: 0 }
+    });
     store.updateSettings({ pokeidleUrl: 'javascript:alert(1)' });
     expect(store.getConfig().settings.pokeidleUrl).toBe('https://pokeidle.io');
     const auto = reloaded.accounts[0].automation;
