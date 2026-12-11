@@ -13,6 +13,7 @@ import {
   evaluateRecoveryTrigger
 } from '../core/automation/recovery-machine';
 import { isInvalidHuntLabel } from '../core/automation/protocol-mapper';
+import { AppLogger } from '../core/logger';
 import {
   getActiveLiveBonusSummary,
   isAllowedLiveStreamUrl
@@ -125,7 +126,7 @@ export class WindowManager {
   private updater: PortableAutoUpdater | null = null;
   private updateState: UpdateState = {
     status: 'idle',
-    currentVersion: '1.3.0',
+    currentVersion: '1.3.1',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -144,6 +145,7 @@ export class WindowManager {
       rendererHtmlPath: string;
       devServerUrl?: string;
       iconPath: string;
+      logger?: AppLogger;
     }
   ) {
     const cfg = this.store.getConfig();
@@ -333,6 +335,13 @@ export class WindowManager {
 
     win.webContents.on('before-input-event', (_event, input) => {
       this.handleShortcut(input);
+    });
+
+    win.webContents.on('render-process-gone', (_event, details) => {
+      this.options.logger?.error('renderer', 'Main window renderer process gone', {
+        reason: details.reason,
+        exitCode: details.exitCode
+      });
     });
 
     if (this.options.devServerUrl) {
@@ -731,6 +740,13 @@ export class WindowManager {
         const rt = this.runtimeMap.get(accountId);
         if (!rt) return;
         pushLog(rt, payload.level, payload.message);
+        const logFn =
+          payload.level === 'error'
+            ? this.options.logger?.error
+            : payload.level === 'warn'
+              ? this.options.logger?.warn
+              : this.options.logger?.info;
+        logFn?.(`auto:${accountId}`, payload.message);
         this.broadcastState();
       }
     );
@@ -999,6 +1015,27 @@ export class WindowManager {
       }
       this.broadcastState();
       return this.getAppState();
+    });
+
+    ipcMain.handle('shell:get-logs', (e, maxLines = 120) => {
+      assertShellSender(e);
+      if (!this.options.logger) {
+        return { path: '', content: 'Logger indisponível.' };
+      }
+      return {
+        path: this.options.logger.getLogPath(),
+        content: this.options.logger.readRecent(
+          typeof maxLines === 'number' && Number.isFinite(maxLines) ? Math.min(500, Math.max(20, maxLines)) : 120
+        )
+      };
+    });
+
+    ipcMain.handle('shell:open-logs-folder', (e) => {
+      assertShellSender(e);
+      const logPath = this.options.logger?.getLogPath();
+      if (!logPath) return false;
+      shell.showItemInFolder(logPath);
+      return true;
     });
 
     ipcMain.handle(

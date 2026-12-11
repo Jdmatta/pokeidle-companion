@@ -1,6 +1,7 @@
 import { Tray, app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createFileLogger } from '../core/logger';
 import { createPortableAutoUpdater, PortableAutoUpdater } from './auto-updater';
 import { createStore } from './store';
 import { createAppTray } from './tray';
@@ -39,6 +40,29 @@ if (gotLock) {
       ? path.join(app.getPath('temp'), 'pokeidle-companion-smoke')
       : app.getPath('userData');
     const configPath = path.join(userDataPath, 'config.json');
+    const logPath = path.join(userDataPath, 'logs', 'app.log');
+    const logger = createFileLogger(logPath);
+
+    logger.info('app', 'Starting PokeIdle Companion', {
+      version: app.getVersion(),
+      isPackaged: app.isPackaged,
+      portableExe: process.env.PORTABLE_EXECUTABLE_FILE ?? null,
+      platform: process.platform,
+      electron: process.versions.electron
+    });
+
+    process.on('uncaughtException', (err) => {
+      logger.error('process', 'Uncaught exception', {
+        message: err.message,
+        stack: err.stack?.slice(0, 600)
+      });
+    });
+    process.on('unhandledRejection', (reason) => {
+      logger.error('process', 'Unhandled rejection', {
+        reason: reason instanceof Error ? reason.message : String(reason)
+      });
+    });
+
     const store = createStore(configPath);
     store.load();
 
@@ -72,20 +96,28 @@ if (gotLock) {
       gameObserverPreloadPath,
       rendererHtmlPath,
       devServerUrl,
-      iconPath
+      iconPath,
+      logger
     });
 
-    const quitGracefully = () => {
+    const quitGracefully = (forUpdate = false) => {
+      logger.info('app', forUpdate ? 'Quitting to apply update' : 'Quitting gracefully');
       updater?.stopSchedule();
       manager?.setQuitting(true);
       tray?.destroy();
       tray = null;
       app.quit();
+      if (forUpdate) {
+        setTimeout(() => {
+          app.exit(0);
+        }, 2500).unref();
+      }
     };
 
     updater = createPortableAutoUpdater({
       currentVersion: app.getVersion(),
       userDataPath,
+      logger,
       getSettings: () => {
         const s = store.getConfig().settings;
         return {
@@ -97,20 +129,20 @@ if (gotLock) {
       onStateChange: (nextState) => {
         manager?.setUpdateState(nextState);
       },
-      onQuitForUpdate: quitGracefully
+      onQuitForUpdate: () => quitGracefully(true)
     });
     manager.attachUpdater(updater);
 
-    manager.registerIpcHandlers(quitGracefully);
+    manager.registerIpcHandlers(() => quitGracefully(false));
 
     const win = manager.createMainWindow(isSmokeTest);
 
     if (isSmokeTest) {
       win.once('ready-to-show', () => {
-        quitGracefully();
+        quitGracefully(false);
       });
       setTimeout(() => {
-        quitGracefully();
+        quitGracefully(false);
       }, 1500);
       return;
     }
@@ -120,7 +152,7 @@ if (gotLock) {
     tray = createAppTray(iconPath, {
       onShowWindow: () => manager?.showMainWindow(),
       onReloadActive: () => manager?.reloadActiveAccount(),
-      onQuit: quitGracefully
+      onQuit: () => quitGracefully(false)
     });
   });
 }

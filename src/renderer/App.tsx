@@ -74,7 +74,7 @@ const FALLBACK_STATE: AppState = {
   },
   update: {
     status: 'idle',
-    currentVersion: '1.3.0',
+    currentVersion: '1.3.1',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -334,6 +334,15 @@ export default function App() {
           onRequestDiagnostics={(accId) =>
             bridge ? bridge.requestDiagnostics(accId) : Promise.resolve(null)
           }
+          onLoadLogs={() =>
+            bridge
+              ? bridge.getAppLogs(150)
+              : Promise.resolve({ path: '', content: 'Disponível no app desktop.' })
+          }
+          onOpenLogsFolder={() => {
+            if (bridge) void bridge.openLogsFolder();
+          }}
+          onCopyLogs={handleCopyText}
         />
       )}
     </div>

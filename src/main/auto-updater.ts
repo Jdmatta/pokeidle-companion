@@ -3,10 +3,14 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { AppLogger } from '../core/logger';
 import { UpdateState } from '../core/types';
 import {
-  IN_PLACE_SWAP_PS1,
+  clearUpdateAttemptRecord,
+  IN_PLACE_SWAP_CMD,
+  recordUpdateAttempt,
   resolvePortableExecutablePath,
+  shouldBlockUpdateLoop,
   verifyDownloadedExe
 } from '../core/updater/verify';
 import {
@@ -17,7 +21,7 @@ import {
   pickReleaseAssets
 } from '../core/updater/version';
 
-export { IN_PLACE_SWAP_PS1, resolvePortableExecutablePath, verifyDownloadedExe };
+export { IN_PLACE_SWAP_CMD, resolvePortableExecutablePath, verifyDownloadedExe };
 
 export const GITHUB_REPO = 'Jdmatta/pokeidle-companion';
 const LATEST_RELEASE_API = `https://api.github.com/repos/${GITHUB_REPO}/releases/latest`;
@@ -27,6 +31,7 @@ const AUTO_INSTALL_COUNTDOWN_SEC = 15;
 export interface AutoUpdaterDeps {
   currentVersion: string;
   userDataPath: string;
+  logger: AppLogger;
   getSettings: () => {
     autoUpdateEnabled: boolean;
     autoRestartOnUpdate: boolean;
@@ -38,6 +43,8 @@ export interface AutoUpdaterDeps {
 
 export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
   const portableExePath = resolvePortableExecutablePath();
+  const attemptStateFile = path.join(deps.userDataPath, 'updates', 'attempt-state.json');
+
   let state: UpdateState = {
     status: 'idle',
     currentVersion: deps.currentVersion,
@@ -77,16 +84,31 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
         const oldBak = `${portableExePath}.old`;
         if (fs.existsSync(oldBak)) {
           fs.unlinkSync(oldBak);
+          deps.logger.info('updater', 'Removed leftover .old backup', { oldBak });
         }
       }
-    } catch {
-      // ignore locked backup
+    } catch (err) {
+      deps.logger.warn('updater', 'Could not remove leftover .old backup', {
+        err: err instanceof Error ? err.message : String(err)
+      });
     }
   };
 
   const startAutoInstallCountdown = () => {
     clearCountdown();
-    if (!state.canSelfReplace || state.status !== 'ready') return;
+    if (!state.canSelfReplace || state.status !== 'ready' || !state.latestVersion) return;
+
+    const loopGuard = shouldBlockUpdateLoop(attemptStateFile, state.latestVersion);
+    if (loopGuard.blocked) {
+      const msg = `Auto-reinício pausado após ${loopGuard.attempts} tentativas sem troca para v${state.latestVersion}. Veja o log em Configurações.`;
+      deps.logger.warn('updater', msg, { portableExePath });
+      setState({ errorMessage: msg });
+      return;
+    }
+
+    deps.logger.info('updater', `Starting ${AUTO_INSTALL_COUNTDOWN_SEC}s auto-install countdown`, {
+      targetVersion: state.latestVersion
+    });
     let remaining = AUTO_INSTALL_COUNTDOWN_SEC;
     setState({ autoInstallCountdownSec: remaining });
     countdownTimer = setInterval(() => {
@@ -185,6 +207,12 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
     }
 
     checkInFlight = true;
+    deps.logger.info('updater', 'Checking GitHub Releases', {
+      currentVersion: deps.currentVersion,
+      manual: Boolean(options?.manual),
+      canSelfReplace: state.canSelfReplace
+    });
+
     setState({
       status: 'checking',
       errorMessage: null,
@@ -207,6 +235,11 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
       const release = pickReleaseAssets(payload);
 
       if (!release || !isNewerVersion(release.version, deps.currentVersion)) {
+        clearUpdateAttemptRecord(attemptStateFile);
+        deps.logger.info('updater', 'Already up to date', {
+          currentVersion: deps.currentVersion,
+          latestRemote: release?.version ?? null
+        });
         setState({
           status: 'up-to-date',
           latestVersion: release?.version ?? deps.currentVersion,
@@ -217,21 +250,7 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
         return state;
       }
 
-      // Already staged this exact version?
       const stagedPath = path.join(deps.userDataPath, 'updates', 'PokeIdle-Companion-staged.exe');
-      if (state.stagedExePath === stagedPath && state.latestVersion === release.version && fs.existsSync(stagedPath)) {
-        setState({ status: 'ready', downloadProgress: 100 });
-        return state;
-      }
-
-      setState({
-        status: 'downloading',
-        latestVersion: release.version,
-        releaseUrl: release.releaseUrl,
-        downloadProgress: 1,
-        errorMessage: null
-      });
-
       let expectedSha256: string | null = null;
       if (release.sha256Asset) {
         const shaRes = await fetch(release.sha256Asset.browser_download_url, {
@@ -243,21 +262,53 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
         }
       }
 
-      await downloadFileWithProgress(
-        release.exeAsset.browser_download_url,
-        stagedPath,
-        release.exeAsset.size
-      );
-
-      const verification = await verifyDownloadedExe(stagedPath, expectedSha256);
-      if (!verification.ok) {
-        try {
-          if (fs.existsSync(stagedPath)) fs.unlinkSync(stagedPath);
-        } catch {
-          // ignore
+      // Reuse already-staged file if it passes SHA-256 verification (avoids re-downloading 79MB)
+      let reusedValidStaged = false;
+      if (fs.existsSync(stagedPath) && expectedSha256) {
+        const checkExisting = await verifyDownloadedExe(stagedPath, expectedSha256);
+        if (checkExisting.ok) {
+          reusedValidStaged = true;
+          deps.logger.info('updater', 'Reusing already-verified staged binary', {
+            version: release.version
+          });
         }
-        throw new Error(verification.reason || 'Falha ao validar executável baixado.');
       }
+
+      if (!reusedValidStaged) {
+        deps.logger.info('updater', 'Downloading new version', {
+          version: release.version,
+          asset: release.exeAsset.name,
+          size: release.exeAsset.size
+        });
+        setState({
+          status: 'downloading',
+          latestVersion: release.version,
+          releaseUrl: release.releaseUrl,
+          downloadProgress: 1,
+          errorMessage: null
+        });
+
+        await downloadFileWithProgress(
+          release.exeAsset.browser_download_url,
+          stagedPath,
+          release.exeAsset.size
+        );
+
+        const verification = await verifyDownloadedExe(stagedPath, expectedSha256);
+        if (!verification.ok) {
+          try {
+            if (fs.existsSync(stagedPath)) fs.unlinkSync(stagedPath);
+          } catch {
+            // ignore
+          }
+          throw new Error(verification.reason || 'Falha ao validar executável baixado.');
+        }
+      }
+
+      deps.logger.info('updater', 'Update verified and ready to apply', {
+        version: release.version,
+        sha256Verified: Boolean(expectedSha256)
+      });
 
       setState({
         status: 'ready',
@@ -267,6 +318,14 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
         stagedExePath: stagedPath,
         errorMessage: null
       });
+
+      const loopGuard = shouldBlockUpdateLoop(attemptStateFile, release.version);
+      if (loopGuard.blocked) {
+        const msg = `Atualização automática pausada (v${release.version} já tentou ${loopGuard.attempts}x). Clique em "Atualizar agora" ou veja o log em Configurações.`;
+        deps.logger.warn('updater', msg);
+        setState({ errorMessage: msg });
+        return state;
+      }
 
       if (deps.getSettings().alertNotifications && Notification.isSupported()) {
         new Notification({
@@ -284,6 +343,7 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao verificar atualização.';
+      deps.logger.error('updater', 'Update check/download failed', { error: msg });
       setState({
         status: 'error',
         errorMessage: msg,
@@ -299,57 +359,61 @@ export function createPortableAutoUpdater(deps: AutoUpdaterDeps) {
   function applyUpdateNow(): { ok: boolean; error?: string } {
     clearCountdown();
     if (!portableExePath) {
-      return {
-        ok: false,
-        error: 'Auto-substituição só funciona executando pelo PokeIdle-Companion.exe portátil.'
-      };
+      const err = 'Auto-substituição só funciona executando pelo PokeIdle-Companion.exe portátil.';
+      deps.logger.warn('updater', err);
+      return { ok: false, error: err };
     }
     if (!state.stagedExePath || !fs.existsSync(state.stagedExePath)) {
-      return { ok: false, error: 'Nenhuma atualização baixada pronta para instalar.' };
+      const err = 'Nenhuma atualização baixada pronta para instalar.';
+      deps.logger.warn('updater', err);
+      return { ok: false, error: err };
+    }
+
+    if (state.latestVersion) {
+      recordUpdateAttempt(attemptStateFile, state.latestVersion);
     }
 
     setState({ status: 'installing', errorMessage: null });
 
     try {
-      const scriptPath = path.join(os.tmpdir(), `pokeidle-update-${process.pid}.ps1`);
-      fs.writeFileSync(scriptPath, IN_PLACE_SWAP_PS1, 'utf8');
+      const scriptPath = path.join(os.tmpdir(), `pokeidle-update-${process.pid}.cmd`);
+      fs.writeFileSync(scriptPath, IN_PLACE_SWAP_CMD, 'utf8');
 
-      const child = spawn(
-        'powershell.exe',
-        [
-          '-NoProfile',
-          '-NonInteractive',
-          '-ExecutionPolicy',
-          'Bypass',
-          '-WindowStyle',
-          'Hidden',
-          '-File',
-          scriptPath
-        ],
-        {
-          detached: true,
-          stdio: 'ignore',
-          windowsHide: true,
-          env: {
-            ...process.env,
-            POKEIDLE_TARGET_EXE: portableExePath,
-            POKEIDLE_STAGED_EXE: state.stagedExePath,
-            POKEIDLE_OLD_PID: String(process.pid)
-          }
+      const cmdExe = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'cmd.exe');
+      deps.logger.info('updater', 'Spawning detached cmd.exe swapper and quitting app', {
+        target: portableExePath,
+        staged: state.stagedExePath,
+        scriptPath,
+        pid: process.pid
+      });
+
+      const child = spawn(cmdExe, ['/d', '/c', scriptPath], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+        cwd: os.tmpdir(),
+        env: {
+          ...process.env,
+          POKEIDLE_TARGET_EXE: portableExePath,
+          POKEIDLE_STAGED_EXE: state.stagedExePath,
+          POKEIDLE_OLD_PID: String(process.pid),
+          POKEIDLE_UPDATE_LOG: deps.logger.getLogPath()
         }
-      );
+      });
       child.unref();
 
       deps.onQuitForUpdate();
       return { ok: true };
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Falha ao iniciar atualização.';
+      deps.logger.error('updater', 'Failed to spawn cmd.exe swapper', { error: msg });
       setState({ status: 'error', errorMessage: msg });
       return { ok: false, error: msg };
     }
   }
 
   function deferAutoInstall(): void {
+    deps.logger.info('updater', 'User deferred automatic restart');
     clearCountdown();
   }
 

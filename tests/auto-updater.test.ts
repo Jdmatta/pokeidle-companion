@@ -3,6 +3,15 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { createFileLogger } from '../src/core/logger';
+import {
+  clearUpdateAttemptRecord,
+  IN_PLACE_SWAP_CMD,
+  recordUpdateAttempt,
+  resolvePortableExecutablePath,
+  shouldBlockUpdateLoop,
+  verifyDownloadedExe
+} from '../src/core/updater/verify';
 import {
   isAllowedGitHubDownloadUrl,
   isNewerVersion,
@@ -10,11 +19,6 @@ import {
   parseSha256File,
   pickReleaseAssets
 } from '../src/core/updater/version';
-import {
-  IN_PLACE_SWAP_PS1,
-  resolvePortableExecutablePath,
-  verifyDownloadedExe
-} from '../src/core/updater/verify';
 
 const tempDirs: string[] = [];
 
@@ -90,12 +94,11 @@ describe('Auto-updater semver, host allowlist & asset selection', () => {
   });
 });
 
-describe('Downloaded executable verification & in-place swap safety', () => {
+describe('Downloaded executable verification, loop guard & rotating file logger', () => {
   it('validates PE MZ header and exact SHA-256 digest', async () => {
     const dir = makeTempDir();
     const exeFile = path.join(dir, 'PokeIdle-Companion.exe');
 
-    // Create a 1.1 MB mock Windows PE file starting with 'MZ'
     const buf = Buffer.alloc(1_100_000, 0x90);
     buf[0] = 0x4d;
     buf[1] = 0x5a;
@@ -109,7 +112,6 @@ describe('Downloaded executable verification & in-place swap safety', () => {
     expect(badHashRes.ok).toBe(false);
     expect(badHashRes.reason).toMatch(/SHA-256/i);
 
-    // Corrupt PE header
     buf[0] = 0x00;
     fs.writeFileSync(exeFile, buf);
     const nonPeRes = await verifyDownloadedExe(exeFile, null);
@@ -128,10 +130,46 @@ describe('Downloaded executable verification & in-place swap safety', () => {
     expect(resolvePortableExecutablePath({})).toBeNull();
   });
 
-  it('uses env vars with rollback protection in the static in-place swapper script', () => {
-    expect(IN_PLACE_SWAP_PS1).toContain('$env:POKEIDLE_TARGET_EXE');
-    expect(IN_PLACE_SWAP_PS1).toContain('$env:POKEIDLE_STAGED_EXE');
-    expect(IN_PLACE_SWAP_PS1).toContain('Move-Item -LiteralPath $backup -Destination $target');
-    expect(IN_PLACE_SWAP_PS1).toContain('Start-Process -FilePath $target');
+  it('uses detached cmd.exe env-var swapper with rollback and no delayed expansion', () => {
+    expect(IN_PLACE_SWAP_CMD).toContain('setlocal disabledelayedexpansion');
+    expect(IN_PLACE_SWAP_CMD).toContain('POKEIDLE_TARGET_EXE');
+    expect(IN_PLACE_SWAP_CMD).toContain('POKEIDLE_STAGED_EXE');
+    expect(IN_PLACE_SWAP_CMD).toContain('POKEIDLE_UPDATE_LOG');
+    expect(IN_PLACE_SWAP_CMD).toContain('copy /y /b "%STAGED%" "%TARGET%"');
+    expect(IN_PLACE_SWAP_CMD).toContain('start "" "%TARGET%"');
+  });
+
+  it('blocks repeated update restart loops on the same version', () => {
+    const dir = makeTempDir();
+    const stateFile = path.join(dir, 'attempt-state.json');
+    const t0 = 1_700_000_000_000;
+
+    expect(shouldBlockUpdateLoop(stateFile, '1.3.1', t0).blocked).toBe(false);
+    recordUpdateAttempt(stateFile, '1.3.1', t0);
+    expect(shouldBlockUpdateLoop(stateFile, '1.3.1', t0 + 10_000).blocked).toBe(false);
+    recordUpdateAttempt(stateFile, '1.3.1', t0 + 20_000);
+    expect(shouldBlockUpdateLoop(stateFile, '1.3.1', t0 + 30_000)).toEqual({
+      blocked: true,
+      attempts: 2
+    });
+    // Different target version or cleared record is not blocked
+    expect(shouldBlockUpdateLoop(stateFile, '1.3.2', t0 + 30_000).blocked).toBe(false);
+    clearUpdateAttemptRecord(stateFile);
+    expect(shouldBlockUpdateLoop(stateFile, '1.3.1', t0 + 30_000).blocked).toBe(false);
+  });
+
+  it('writes timestamped logs and rotates cleanly when exceeding maxBytes', () => {
+    const dir = makeTempDir();
+    const logPath = path.join(dir, 'logs', 'app.log');
+    const logger = createFileLogger(logPath, 200);
+
+    logger.info('app', 'First boot', { version: '1.3.1' });
+    logger.warn('updater', 'Sample warning line with enough bytes to trigger rotation soon');
+    logger.error('updater', 'Second long line to push past 200 bytes cleanly');
+    logger.info('app', 'After rotation entry');
+
+    const recent = logger.readRecent(10);
+    expect(recent).toContain('After rotation entry');
+    expect(fs.existsSync(`${logPath}.1`)).toBe(true);
   });
 });

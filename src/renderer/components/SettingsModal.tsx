@@ -1,4 +1,17 @@
-import { ArrowDownToLine, Bot, Bug, KeyRound, Moon, RefreshCw, Sun, X } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  Bot,
+  Bug,
+  Check,
+  Copy,
+  FileText,
+  FolderOpen,
+  KeyRound,
+  Moon,
+  RefreshCw,
+  Sun,
+  X
+} from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DEFAULT_AI_MODELS } from '../../core/coach/agent-engine';
 import { AppSettings, CoachAiProvider, ThemeMode, UpdateState } from '../../core/types';
@@ -14,6 +27,9 @@ interface SettingsModalProps {
   onApplyUpdate: () => void;
   onClose: () => void;
   onRequestDiagnostics: (accountId: string) => Promise<DomSnapshot | null>;
+  onLoadLogs: () => Promise<{ path: string; content: string }>;
+  onOpenLogsFolder: () => void;
+  onCopyLogs: (text: string) => void;
 }
 
 function ToggleSwitch({
@@ -56,7 +72,10 @@ export function SettingsModal({
   onCheckForUpdates,
   onApplyUpdate,
   onClose,
-  onRequestDiagnostics
+  onRequestDiagnostics,
+  onLoadLogs,
+  onOpenLogsFolder,
+  onCopyLogs
 }: SettingsModalProps) {
   const [theme, setTheme] = useState<ThemeMode>(settings.theme);
   const [url, setUrl] = useState(settings.pokeidleUrl);
@@ -71,6 +90,9 @@ export function SettingsModal({
   const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [diag, setDiag] = useState<DomSnapshot | null>(null);
   const [loadingDiag, setLoadingDiag] = useState(false);
+  const [appLogs, setAppLogs] = useState<{ path: string; content: string } | null>(null);
+  const [loadingLogs, setLoadingLogs] = useState(false);
+  const [copiedLogs, setCopiedLogs] = useState(false);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -115,6 +137,16 @@ export function SettingsModal({
       setDiag(snap);
     } finally {
       setLoadingDiag(false);
+    }
+  };
+
+  const handleLoadLogs = async () => {
+    setLoadingLogs(true);
+    try {
+      const data = await onLoadLogs();
+      setAppLogs(data);
+    } finally {
+      setLoadingLogs(false);
     }
   };
 
@@ -407,6 +439,61 @@ export function SettingsModal({
               onChange={(e) => setMedian(Number(e.target.value) || 1605)}
               className="w-36 bg-wash border border-soft rounded-xl px-3.5 py-2 text-ink font-mono-num text-xs"
             />
+          </div>
+
+          {/* Persistent App & Updater Logs */}
+          <div className="pt-4 border-t border-rule space-y-2.5">
+            <div className="font-medium text-ink">Logs do App e Atualizador (app.log)</div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleLoadLogs}
+                disabled={loadingLogs}
+                className="h-8 inline-flex items-center gap-1.5 px-3 rounded-full bg-wash hover-chip text-ink border border-soft transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <FileText className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                <span>{loadingLogs ? 'Carregando...' : 'Ver últimos logs'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onOpenLogsFolder}
+                className="h-8 inline-flex items-center gap-1.5 px-3 rounded-full bg-wash hover-chip text-ink border border-soft transition-colors cursor-pointer"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                <span>Abrir pasta de logs</span>
+              </button>
+
+              {appLogs && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onCopyLogs(appLogs.content);
+                    setCopiedLogs(true);
+                    setTimeout(() => setCopiedLogs(false), 1800);
+                  }}
+                  className="h-8 inline-flex items-center gap-1.5 px-3 rounded-full bg-wash hover-chip text-ink border border-soft transition-colors cursor-pointer"
+                >
+                  {copiedLogs ? (
+                    <Check className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5 text-muted" aria-hidden="true" />
+                  )}
+                  <span>{copiedLogs ? 'Logs copiados' : 'Copiar logs'}</span>
+                </button>
+              )}
+            </div>
+
+            {appLogs && (
+              <div className="space-y-1">
+                {appLogs.path && (
+                  <div className="text-[10px] font-mono-num text-subtle truncate">{appLogs.path}</div>
+                )}
+                <pre className="p-3 rounded-xl bg-wash border border-rule text-[10px] font-mono-num text-ink max-h-48 overflow-auto whitespace-pre-wrap">
+                  {appLogs.content}
+                </pre>
+              </div>
+            )}
           </div>
 
           {activeAccountId && (

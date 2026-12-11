@@ -43,6 +43,8 @@ export interface PokeIdleShellApi {
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppState>;
   copyText: (text: string) => Promise<boolean>;
   requestDiagnostics: (accountId: string) => Promise<DomSnapshot | null>;
+  getAppLogs: (maxLines?: number) => Promise<{ path: string; content: string }>;
+  openLogsFolder: () => Promise<boolean>;
   checkForUpdates: () => Promise<AppState>;
   applyUpdateNow: () => Promise<{ ok: boolean; error?: string }>;
   deferUpdate: () => Promise<AppState>;
@@ -85,6 +87,8 @@ const api: PokeIdleShellApi = {
   updateSettings: (patch) => ipcRenderer.invoke('shell:update-settings', patch),
   copyText: (text) => ipcRenderer.invoke('shell:copy-text', text),
   requestDiagnostics: (accountId) => ipcRenderer.invoke('shell:request-diagnostics', accountId),
+  getAppLogs: (maxLines = 120) => ipcRenderer.invoke('shell:get-logs', maxLines),
+  openLogsFolder: () => ipcRenderer.invoke('shell:open-logs-folder'),
   checkForUpdates: () => ipcRenderer.invoke('shell:check-update'),
   applyUpdateNow: () => ipcRenderer.invoke('shell:apply-update'),
   deferUpdate: () => ipcRenderer.invoke('shell:defer-update'),
