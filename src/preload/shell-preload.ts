@@ -1,0 +1,68 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import {
+  AccountConfig,
+  AppSettings,
+  AppState,
+  ParsedPokemonSheet,
+  ShellLayout
+} from '../core/types';
+
+export interface DomSnapshot {
+  accountId: string;
+  url: string;
+  bodyPreview: string;
+  modalCount: number;
+  modalPreviews: string[];
+}
+
+export interface PokeIdleShellApi {
+  getInitialState: () => Promise<AppState>;
+  setLayout: (layout: Partial<ShellLayout>) => Promise<ShellLayout>;
+  setModalOverlayOpen: (open: boolean) => Promise<void>;
+  addAccount: (name?: string) => Promise<AppState>;
+  renameAccount: (id: string, name: string) => Promise<AppState>;
+  removeAccount: (id: string) => Promise<AppState>;
+  reloadAccount: (id: string) => Promise<void>;
+  updateAccountManual: (id: string, patch: Partial<AccountConfig>) => Promise<AppState>;
+  inspectManualPokemon: (accountId: string, sheet: ParsedPokemonSheet) => Promise<AppState>;
+  updateSettings: (patch: Partial<AppSettings>) => Promise<AppState>;
+  copyText: (text: string) => Promise<boolean>;
+  requestDiagnostics: (accountId: string) => Promise<DomSnapshot | null>;
+  quitApp: () => Promise<void>;
+  onStateUpdate: (cb: (state: AppState) => void) => () => void;
+  onPokemonInspected: (
+    cb: (payload: { accountId: string; sheet: ParsedPokemonSheet }) => void
+  ) => () => void;
+}
+
+const api: PokeIdleShellApi = {
+  getInitialState: () => ipcRenderer.invoke('shell:get-state'),
+  setLayout: (layout) => ipcRenderer.invoke('shell:set-layout', layout),
+  setModalOverlayOpen: (open) => ipcRenderer.invoke('shell:set-modal-overlay', open),
+  addAccount: (name) => ipcRenderer.invoke('shell:add-account', name),
+  renameAccount: (id, name) => ipcRenderer.invoke('shell:rename-account', id, name),
+  removeAccount: (id) => ipcRenderer.invoke('shell:remove-account', id),
+  reloadAccount: (id) => ipcRenderer.invoke('shell:reload-account', id),
+  updateAccountManual: (id, patch) => ipcRenderer.invoke('shell:update-account', id, patch),
+  inspectManualPokemon: (accountId, sheet) =>
+    ipcRenderer.invoke('shell:inspect-manual-pokemon', accountId, sheet),
+  updateSettings: (patch) => ipcRenderer.invoke('shell:update-settings', patch),
+  copyText: (text) => ipcRenderer.invoke('shell:copy-text', text),
+  requestDiagnostics: (accountId) => ipcRenderer.invoke('shell:request-diagnostics', accountId),
+  quitApp: () => ipcRenderer.invoke('shell:quit-app'),
+  onStateUpdate: (cb) => {
+    const handler = (_event: unknown, state: AppState) => cb(state);
+    ipcRenderer.on('shell:state-updated', handler);
+    return () => ipcRenderer.removeListener('shell:state-updated', handler);
+  },
+  onPokemonInspected: (cb) => {
+    const handler = (
+      _event: unknown,
+      payload: { accountId: string; sheet: ParsedPokemonSheet }
+    ) => cb(payload);
+    ipcRenderer.on('shell:pokemon-inspected', handler);
+    return () => ipcRenderer.removeListener('shell:pokemon-inspected', handler);
+  }
+};
+
+contextBridge.exposeInMainWorld('pokeidleShell', api);
