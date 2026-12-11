@@ -2,6 +2,13 @@
 
 App desktop Windows **100% local** para jogar, estudar e escalar no **PokeIdle** (`https://pokeidle.io`), seguindo exatamente as fórmulas e regras oficiais da Wiki.
 
+## Documentação completa (`docs/`)
+
+- [Contexto e Índice](./docs/README.md) — visão geral, objetivos, limites e mapa da documentação
+- [Passo a Passo de Uso](./docs/PASSO-A-PASSO.md) — guia prático da instalação até Rotas Script, Recuperação/NPC, Coach IA e Twitch/Kick
+- [Arquitetura Técnica](./docs/ARQUITETURA.md) — estrutura do código, WebSocket Bridge, motor de rotas, RAG da Wiki e auto-updater silencioso
+- [Desenvolvimento e Release](./docs/DESENVOLVIMENTO-E-RELEASE.md) — comandos locais, testes, atualização da Wiki e publicação de novas versões
+
 ## Novidades da v2.1.0 — Agente Especialista & Rotas Script Adaptativas
 
 - **Agente Especialista PokeIdle (Wiki + Meta Comunidade + Web):** combina as **378 seções da Wiki oficial**, **8 guias verificados da comunidade (`pokeidle.io`, YouTube BR, blogs e players)** e pesquisa web opcional (`Settings → Agente Especialista`) com cache de 15 min e filtro contra jogos antigos.
