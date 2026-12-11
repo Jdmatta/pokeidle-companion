@@ -5,6 +5,7 @@ node_modules/
 dist/
 release/
 *.exe
+*.sha256
 *.msi
 *.nsis.7z
 *.blockmap

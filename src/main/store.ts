@@ -82,6 +82,8 @@ export function createDefaultConfig(): PersistedConfig {
       theme: 'light',
       minimizeToTray: true,
       alertNotifications: true,
+      autoUpdateEnabled: true,
+      autoRestartOnUpdate: true,
       novatoMedianLevel: NOVATO_SHIELD_DEFAULT_MEDIAN
     }
   };
@@ -122,6 +124,10 @@ function sanitizeConfig(raw: unknown): PersistedConfig {
       minimizeToTray: typeof s.minimizeToTray === 'boolean' ? s.minimizeToTray : fallback.settings.minimizeToTray,
       alertNotifications:
         typeof s.alertNotifications === 'boolean' ? s.alertNotifications : fallback.settings.alertNotifications,
+      autoUpdateEnabled:
+        typeof s.autoUpdateEnabled === 'boolean' ? s.autoUpdateEnabled : fallback.settings.autoUpdateEnabled,
+      autoRestartOnUpdate:
+        typeof s.autoRestartOnUpdate === 'boolean' ? s.autoRestartOnUpdate : fallback.settings.autoRestartOnUpdate,
       novatoMedianLevel:
         typeof s.novatoMedianLevel === 'number' && Number.isFinite(s.novatoMedianLevel) && s.novatoMedianLevel > 0
           ? Math.floor(s.novatoMedianLevel)
@@ -251,6 +257,8 @@ export function createStore(filePath: string) {
       theme: merged.theme === 'dark' ? 'dark' : 'light',
       minimizeToTray: Boolean(merged.minimizeToTray),
       alertNotifications: Boolean(merged.alertNotifications),
+      autoUpdateEnabled: Boolean(merged.autoUpdateEnabled),
+      autoRestartOnUpdate: Boolean(merged.autoRestartOnUpdate),
       novatoMedianLevel:
         typeof merged.novatoMedianLevel === 'number' &&
         Number.isFinite(merged.novatoMedianLevel) &&

@@ -38,10 +38,17 @@ npm run build
 npx electron . --smoke-test
 ```
 
-## Gerar `.exe` portátil para compartilhar com amigos
+## Download direto (atualização automática no mesmo arquivo)
+
+Baixe **uma única vez** o executável portátil de nome fixo:
+- https://github.com/Jdmatta/pokeidle-companion/releases/latest/download/PokeIdle-Companion.exe
+
+A partir da **v1.1.0**, o próprio `PokeIdle-Companion.exe` verifica novas releases no GitHub automaticamente, valida o hash **SHA-256**, substitui o **mesmo arquivo** com rollback de segurança e reabre atualizado preservando todas as suas contas e sessões.
+
+## Gerar `.exe` portátil localmente
 
 ```powershell
 npm run dist
 ```
 
-O executável portátil será gerado em `release/PokeIdle-Companion-1.0.1-portable.exe`. Cada pessoa roda localmente no próprio PC sem servidor central nem compartilhamento de sessão ou credenciais.
+Gera `release/PokeIdle-Companion.exe` e `release/PokeIdle-Companion.exe.sha256`. Cada pessoa roda localmente no próprio PC sem servidor central nem compartilhamento de sessão ou credenciais.

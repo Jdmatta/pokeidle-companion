@@ -1,4 +1,5 @@
 import {
+  ArrowDownToLine,
   LayoutGrid,
   Moon,
   PanelRightClose,
@@ -7,9 +8,16 @@ import {
   RefreshCw,
   Settings,
   Sparkles,
-  Sun
+  Sun,
+  X
 } from 'lucide-react';
-import { AccountRuntimeState, MAX_ACCOUNTS, ShellLayout, ThemeMode } from '../../core/types';
+import {
+  AccountRuntimeState,
+  MAX_ACCOUNTS,
+  ShellLayout,
+  ThemeMode,
+  UpdateState
+} from '../../core/types';
 import { generateLiveCoach } from '../../core/wiki/coach';
 import { analyzePokemon } from '../../core/wiki/pokemon';
 import { PokeOrb } from './PokeOrb';
@@ -18,11 +26,14 @@ interface TopBarProps {
   accounts: AccountRuntimeState[];
   layout: ShellLayout;
   theme: ThemeMode;
+  update: UpdateState;
   novatoMedianLevel: number;
   onSelectTab: (tab: 'dashboard' | string) => void;
   onAddAccount: () => void;
   onToggleDrawer: () => void;
   onToggleTheme: () => void;
+  onApplyUpdate: () => void;
+  onDeferUpdate: () => void;
   onOpenPokemonTab: () => void;
   onReloadActive: () => void;
   onOpenSettings: () => void;
@@ -45,11 +56,14 @@ export function TopBar({
   accounts,
   layout,
   theme,
+  update,
   novatoMedianLevel,
   onSelectTab,
   onAddAccount,
   onToggleDrawer,
   onToggleTheme,
+  onApplyUpdate,
+  onDeferUpdate,
   onOpenPokemonTab,
   onReloadActive,
   onOpenSettings
@@ -177,9 +191,74 @@ export function TopBar({
         </nav>
       </div>
 
-      {/* Right: Floating Buddy Pill + Minimalist Circular Controls */}
+      {/* Right: Update Pill / Buddy Pill + Minimalist Circular Controls */}
       <div className="app-no-drag flex items-center gap-1.5 shrink-0 min-w-0">
-        {lastPokemon && lastAnalysis ? (
+        {update.status === 'downloading' && (
+          <div
+            style={{
+              backgroundColor: 'var(--color-sky-soft)',
+              color: 'var(--color-sky-ink)'
+            }}
+            className="h-[30px] flex items-center gap-1.5 px-3 rounded-full text-[11px] font-medium shrink-0"
+          >
+            <ArrowDownToLine className="w-3.5 h-3.5 animate-bounce shrink-0" aria-hidden="true" />
+            <span className="font-mono-num whitespace-nowrap">
+              v{update.latestVersion} · {update.downloadProgress}%
+            </span>
+          </div>
+        )}
+
+        {update.status === 'ready' && (
+          <div
+            style={{
+              backgroundColor: 'var(--color-sage-soft)',
+              color: 'var(--color-sage-ink)'
+            }}
+            className="h-[30px] flex items-center gap-1.5 pl-3 pr-1.5 rounded-full text-[11px] font-medium shrink-0"
+          >
+            <button
+              type="button"
+              onClick={onApplyUpdate}
+              title="Substituir o mesmo PokeIdle-Companion.exe e reiniciar atualizado"
+              className="flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>
+                {update.autoInstallCountdownSec !== null
+                  ? `v${update.latestVersion} em ${update.autoInstallCountdownSec}s`
+                  : `Atualizar v${update.latestVersion}`}
+              </span>
+            </button>
+            {update.autoInstallCountdownSec !== null && (
+              <button
+                type="button"
+                onClick={onDeferUpdate}
+                aria-label="Adiar reinício automático"
+                title="Adiar reinício automático"
+                className="w-5 h-5 rounded-full hover:bg-black/10 flex items-center justify-center cursor-pointer"
+              >
+                <X className="w-3 h-3" aria-hidden="true" />
+              </button>
+            )}
+          </div>
+        )}
+
+        {update.status === 'installing' && (
+          <div
+            style={{
+              backgroundColor: 'var(--color-sun-soft)',
+              color: 'var(--color-sun-ink)'
+            }}
+            className="h-[30px] flex items-center gap-1.5 px-3 rounded-full text-[11px] font-medium shrink-0"
+          >
+            <span>Atualizando...</span>
+          </div>
+        )}
+
+        {update.status !== 'downloading' &&
+          update.status !== 'ready' &&
+          update.status !== 'installing' &&
+          (lastPokemon && lastAnalysis ? (
           <button
             type="button"
             onClick={onOpenPokemonTab}
@@ -214,7 +293,7 @@ export function TopBar({
             />
             <span className="truncate whitespace-nowrap">{coach.primaryAction.title}</span>
           </button>
-        ) : null}
+        ) : null)}
 
         <div className="flex items-center gap-1 pl-1">
           <button

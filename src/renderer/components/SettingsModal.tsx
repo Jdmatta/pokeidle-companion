@@ -1,12 +1,15 @@
-import { Bug, Moon, Sun, X } from 'lucide-react';
+import { ArrowDownToLine, Bug, Moon, RefreshCw, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { AppSettings, ThemeMode } from '../../core/types';
+import { AppSettings, ThemeMode, UpdateState } from '../../core/types';
 import type { DomSnapshot } from '../../preload/shell-preload';
 
 interface SettingsModalProps {
   settings: AppSettings;
+  update: UpdateState;
   activeAccountId: string | null;
   onSave: (patch: Partial<AppSettings>) => void;
+  onCheckForUpdates: () => void;
+  onApplyUpdate: () => void;
   onClose: () => void;
   onRequestDiagnostics: (accountId: string) => Promise<DomSnapshot | null>;
 }
@@ -44,8 +47,11 @@ function ToggleSwitch({
 
 export function SettingsModal({
   settings,
+  update,
   activeAccountId,
   onSave,
+  onCheckForUpdates,
+  onApplyUpdate,
   onClose,
   onRequestDiagnostics
 }: SettingsModalProps) {
@@ -54,6 +60,8 @@ export function SettingsModal({
   const [median, setMedian] = useState(settings.novatoMedianLevel);
   const [minimizeToTray, setMinimizeToTray] = useState(settings.minimizeToTray);
   const [alerts, setAlerts] = useState(settings.alertNotifications);
+  const [autoUpdate, setAutoUpdate] = useState(settings.autoUpdateEnabled);
+  const [autoRestart, setAutoRestart] = useState(settings.autoRestartOnUpdate);
   const [diag, setDiag] = useState<DomSnapshot | null>(null);
   const [loadingDiag, setLoadingDiag] = useState(false);
 
@@ -71,7 +79,9 @@ export function SettingsModal({
       pokeidleUrl: url.trim() || 'https://pokeidle.io',
       novatoMedianLevel: Math.max(1, Number(median) || 1605),
       minimizeToTray,
-      alertNotifications: alerts
+      alertNotifications: alerts,
+      autoUpdateEnabled: autoUpdate,
+      autoRestartOnUpdate: autoRestart
     });
     onClose();
   };
@@ -171,6 +181,84 @@ export function SettingsModal({
               </div>
             </div>
             <ToggleSwitch checked={alerts} onChange={setAlerts} labelId="lbl-alerts" />
+          </div>
+
+          {/* Automatic In-Place Updates */}
+          <div className="pt-4 border-t border-rule space-y-3">
+            <div className="flex items-center justify-between gap-4">
+              <div id="lbl-auto-update">
+                <div className="font-medium text-ink">
+                  Atualização automática no mesmo arquivo (.exe)
+                </div>
+                <div className="text-[11px] text-muted mt-0.5">
+                  Verifica novas versões no GitHub, valida SHA-256 e substitui o próprio{' '}
+                  <span className="font-mono-num">PokeIdle-Companion.exe</span>.
+                </div>
+              </div>
+              <ToggleSwitch
+                checked={autoUpdate}
+                onChange={setAutoUpdate}
+                labelId="lbl-auto-update"
+              />
+            </div>
+
+            <div className="flex items-center justify-between gap-4">
+              <div id="lbl-auto-restart">
+                <div className="font-medium text-ink">Reiniciar sozinho ao baixar (aviso de 15s)</div>
+                <div className="text-[11px] text-muted mt-0.5">
+                  Aplica e reabre automaticamente em 15s (com botão Adiar na barra superior).
+                </div>
+              </div>
+              <ToggleSwitch
+                checked={autoRestart}
+                onChange={setAutoRestart}
+                labelId="lbl-auto-restart"
+              />
+            </div>
+
+            <div className="rounded-xl bg-wash border border-soft px-3.5 py-2.5 flex items-center justify-between gap-3">
+              <div className="min-w-0">
+                <div className="font-mono-num text-[11px] font-medium text-ink">
+                  Versão atual: v{update.currentVersion}
+                </div>
+                <div className="text-[11px] text-muted truncate">
+                  {update.status === 'checking'
+                    ? 'Verificando GitHub Releases...'
+                    : update.status === 'downloading'
+                      ? `Baixando v${update.latestVersion} (${update.downloadProgress}%)...`
+                      : update.status === 'ready'
+                        ? `v${update.latestVersion} verificada e pronta para aplicar.`
+                        : update.status === 'up-to-date'
+                          ? 'Você já está na última versão.'
+                          : update.status === 'error'
+                            ? update.errorMessage || 'Erro ao verificar atualização.'
+                            : 'Checagem automática ativa a cada 30 min.'}
+                </div>
+              </div>
+              {update.status === 'ready' ? (
+                <button
+                  type="button"
+                  onClick={onApplyUpdate}
+                  className="h-8 px-3 rounded-full btn-cta text-[11px] font-medium inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <ArrowDownToLine className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Atualizar agora</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={onCheckForUpdates}
+                  disabled={update.status === 'checking' || update.status === 'downloading'}
+                  className="h-8 px-3 rounded-full bg-surface hover-chip border border-soft text-[11px] font-medium text-ink inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw
+                    className={`w-3.5 h-3.5 ${update.status === 'checking' ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>Verificar agora</span>
+                </button>
+              )}
+            </div>
           </div>
 
           <div className="pt-4 border-t border-rule space-y-1.5">

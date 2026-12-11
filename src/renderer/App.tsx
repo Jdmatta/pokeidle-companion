@@ -56,12 +56,26 @@ const FALLBACK_STATE: AppState = {
     theme: 'light',
     minimizeToTray: true,
     alertNotifications: true,
+    autoUpdateEnabled: true,
+    autoRestartOnUpdate: true,
     novatoMedianLevel: 1605
   },
   layout: {
     activeTab: 'dashboard',
     drawerOpen: true,
     drawerTab: 'coach'
+  },
+  update: {
+    status: 'idle',
+    currentVersion: '1.1.0',
+    latestVersion: null,
+    downloadProgress: 0,
+    releaseUrl: null,
+    canSelfReplace: false,
+    stagedExePath: null,
+    autoInstallCountdownSec: null,
+    errorMessage: null,
+    lastCheckedAt: null
   }
 };
 
@@ -149,11 +163,24 @@ export default function App() {
         accounts={state.accounts}
         layout={state.layout}
         theme={state.settings.theme}
+        update={state.update}
         novatoMedianLevel={state.settings.novatoMedianLevel}
         onSelectTab={(tab) => void setLayout({ activeTab: tab })}
         onAddAccount={() => void handleAddAccount()}
         onToggleDrawer={() => void setLayout({ drawerOpen: !state.layout.drawerOpen })}
         onToggleTheme={handleToggleTheme}
+        onApplyUpdate={() => {
+          if (!bridge) return;
+          void bridge.applyUpdateNow().then((res) => {
+            if (!res.ok && res.error) {
+              setErrorBanner(res.error);
+              setTimeout(() => setErrorBanner(null), 5000);
+            }
+          });
+        }}
+        onDeferUpdate={() => {
+          if (bridge) void bridge.deferUpdate().then(setState);
+        }}
         onOpenPokemonTab={() =>
           void setLayout({ drawerOpen: true, drawerTab: 'pokemon' })
         }
@@ -248,11 +275,24 @@ export default function App() {
       {settingsOpen && (
         <SettingsModal
           settings={state.settings}
+          update={state.update}
           activeAccountId={
             state.layout.activeTab === 'dashboard' ? null : state.layout.activeTab
           }
           onSave={(patch: Partial<AppSettings>) => {
             if (bridge) void bridge.updateSettings(patch).then(setState);
+          }}
+          onCheckForUpdates={() => {
+            if (bridge) void bridge.checkForUpdates().then(setState);
+          }}
+          onApplyUpdate={() => {
+            if (!bridge) return;
+            void bridge.applyUpdateNow().then((res) => {
+              if (!res.ok && res.error) {
+                setErrorBanner(res.error);
+                setTimeout(() => setErrorBanner(null), 5000);
+              }
+            });
           }}
           onClose={() => void openSettings(false)}
           onRequestDiagnostics={(accId) =>

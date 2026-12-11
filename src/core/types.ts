@@ -214,11 +214,35 @@ export interface ResetTimerInfo {
   statusNote?: string;
 }
 
+export type UpdateStatus =
+  | 'idle'
+  | 'checking'
+  | 'up-to-date'
+  | 'downloading'
+  | 'ready'
+  | 'installing'
+  | 'error';
+
+export interface UpdateState {
+  status: UpdateStatus;
+  currentVersion: string;
+  latestVersion: string | null;
+  downloadProgress: number;
+  releaseUrl: string | null;
+  canSelfReplace: boolean;
+  stagedExePath: string | null;
+  autoInstallCountdownSec: number | null;
+  errorMessage: string | null;
+  lastCheckedAt: number | null;
+}
+
 export interface AppSettings {
   pokeidleUrl: string;
   theme: ThemeMode;
   minimizeToTray: boolean;
   alertNotifications: boolean;
+  autoUpdateEnabled: boolean;
+  autoRestartOnUpdate: boolean;
   novatoMedianLevel: number;
 }
 
@@ -239,4 +263,5 @@ export interface AppState {
   accounts: AccountRuntimeState[];
   settings: AppSettings;
   layout: ShellLayout;
+  update: UpdateState;
 }

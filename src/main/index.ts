@@ -1,6 +1,7 @@
 import { Tray, app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createPortableAutoUpdater, PortableAutoUpdater } from './auto-updater';
 import { createStore } from './store';
 import { createAppTray } from './tray';
 import { WindowManager } from './window-manager';
@@ -18,6 +19,7 @@ if (!gotLock) {
 
 let tray: Tray | null = null;
 let manager: WindowManager | null = null;
+let updater: PortableAutoUpdater | null = null;
 
 if (gotLock) {
   app.on('second-instance', () => {
@@ -74,11 +76,30 @@ if (gotLock) {
     });
 
     const quitGracefully = () => {
+      updater?.stopSchedule();
       manager?.setQuitting(true);
       tray?.destroy();
       tray = null;
       app.quit();
     };
+
+    updater = createPortableAutoUpdater({
+      currentVersion: app.getVersion(),
+      userDataPath,
+      getSettings: () => {
+        const s = store.getConfig().settings;
+        return {
+          autoUpdateEnabled: s.autoUpdateEnabled,
+          autoRestartOnUpdate: s.autoRestartOnUpdate,
+          alertNotifications: s.alertNotifications
+        };
+      },
+      onStateChange: (nextState) => {
+        manager?.setUpdateState(nextState);
+      },
+      onQuitForUpdate: quitGracefully
+    });
+    manager.attachUpdater(updater);
 
     manager.registerIpcHandlers(quitGracefully);
 
@@ -93,6 +114,8 @@ if (gotLock) {
       }, 1500);
       return;
     }
+
+    updater.startSchedule();
 
     tray = createAppTray(iconPath, {
       onShowWindow: () => manager?.showMainWindow(),

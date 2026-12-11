@@ -13,4 +13,4 @@ win:
       arch:
         - x64
 portable:
-  artifactName: PokeIdle-Companion-${version}-portable.exe
+  artifactName: PokeIdle-Companion.exe

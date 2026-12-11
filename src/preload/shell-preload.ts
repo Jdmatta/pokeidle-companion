@@ -42,6 +42,9 @@ export interface PokeIdleShellApi {
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppState>;
   copyText: (text: string) => Promise<boolean>;
   requestDiagnostics: (accountId: string) => Promise<DomSnapshot | null>;
+  checkForUpdates: () => Promise<AppState>;
+  applyUpdateNow: () => Promise<{ ok: boolean; error?: string }>;
+  deferUpdate: () => Promise<AppState>;
   quitApp: () => Promise<void>;
   onStateUpdate: (cb: (state: AppState) => void) => () => void;
   onPokemonInspected: (
@@ -70,6 +73,9 @@ const api: PokeIdleShellApi = {
   updateSettings: (patch) => ipcRenderer.invoke('shell:update-settings', patch),
   copyText: (text) => ipcRenderer.invoke('shell:copy-text', text),
   requestDiagnostics: (accountId) => ipcRenderer.invoke('shell:request-diagnostics', accountId),
+  checkForUpdates: () => ipcRenderer.invoke('shell:check-update'),
+  applyUpdateNow: () => ipcRenderer.invoke('shell:apply-update'),
+  deferUpdate: () => ipcRenderer.invoke('shell:defer-update'),
   quitApp: () => ipcRenderer.invoke('shell:quit-app'),
   onStateUpdate: (cb) => {
     const handler = (_event: unknown, state: AppState) => cb(state);

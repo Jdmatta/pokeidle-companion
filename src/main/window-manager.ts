@@ -23,8 +23,10 @@ import {
   HuntCatalogEntry,
   ParsedPokemonSheet,
   ShellLayout,
-  ThemeMode
+  ThemeMode,
+  UpdateState
 } from '../core/types';
+import { PortableAutoUpdater } from './auto-updater';
 import { AppStore } from './store';
 
 export const TOP_BAR_HEIGHT = 48;
@@ -109,6 +111,19 @@ export class WindowManager {
   private isQuitting = false;
   private notifiedTrayOnce = false;
   private pendingDiagResolvers = new Map<number, (data: unknown) => void>();
+  private updater: PortableAutoUpdater | null = null;
+  private updateState: UpdateState = {
+    status: 'idle',
+    currentVersion: '1.1.0',
+    latestVersion: null,
+    downloadProgress: 0,
+    releaseUrl: null,
+    canSelfReplace: false,
+    stagedExePath: null,
+    autoInstallCountdownSec: null,
+    errorMessage: null,
+    lastCheckedAt: null
+  };
 
   constructor(
     private readonly store: AppStore,
@@ -139,6 +154,17 @@ export class WindowManager {
 
   public setQuitting(quitting: boolean): void {
     this.isQuitting = quitting;
+  }
+
+  public attachUpdater(updater: PortableAutoUpdater): void {
+    this.updater = updater;
+    this.updateState = updater.getState();
+    this.broadcastState();
+  }
+
+  public setUpdateState(next: UpdateState): void {
+    this.updateState = next;
+    this.broadcastState();
   }
 
   private applyWindowTheme(theme: ThemeMode): void {
@@ -261,7 +287,8 @@ export class WindowManager {
     return {
       accounts,
       settings: cfg.settings,
-      layout: { ...this.layout }
+      layout: { ...this.layout },
+      update: { ...this.updateState }
     };
   }
 
@@ -805,6 +832,26 @@ export class WindowManager {
     ipcMain.handle('shell:quit-app', (e) => {
       assertShellSender(e);
       onQuitRequested();
+    });
+
+    ipcMain.handle('shell:check-update', async (e) => {
+      assertShellSender(e);
+      if (this.updater) {
+        await this.updater.checkForUpdates({ manual: true });
+      }
+      return this.getAppState();
+    });
+
+    ipcMain.handle('shell:apply-update', (e) => {
+      assertShellSender(e);
+      if (!this.updater) return { ok: false, error: 'Atualizador não inicializado.' };
+      return this.updater.applyUpdateNow();
+    });
+
+    ipcMain.handle('shell:defer-update', (e) => {
+      assertShellSender(e);
+      this.updater?.deferAutoInstall();
+      return this.getAppState();
     });
   }
 
