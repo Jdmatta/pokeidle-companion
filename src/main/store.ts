@@ -1,9 +1,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { AccountConfig, AppSettings, PersistedConfig } from '../core/types';
+import { AccountConfig, AppSettings, MAX_ACCOUNTS, PersistedConfig } from '../core/types';
 import { NOVATO_SHIELD_DEFAULT_MEDIAN } from '../core/wiki/types';
 
-export const MAX_ACCOUNTS = 4;
+export { MAX_ACCOUNTS };
 
 export function createDefaultConfig(): PersistedConfig {
   return {

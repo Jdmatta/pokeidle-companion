@@ -1,3 +1,5 @@
+export const MAX_ACCOUNTS = 4;
+
 export type PokemonType =
   | 'NORMAL'
   | 'FIRE'

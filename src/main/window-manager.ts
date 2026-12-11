@@ -201,7 +201,7 @@ export class WindowManager {
           telemetry: emptyTelemetry(),
           lastPokemon: null,
           pokemonHistory: [],
-          status: 'idle',
+          status: 'idle' as const,
           isLoaded: false
         }
       );
