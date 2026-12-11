@@ -9,6 +9,7 @@ import {
   Crown,
   Flame,
   GraduationCap,
+  MessageCircle,
   Sparkles,
   Target,
   Tv,
@@ -19,6 +20,8 @@ import {
   AccountAutomationConfig,
   AccountConfig,
   AccountRuntimeState,
+  CoachAiConfig,
+  CoachChatMessage,
   DrawerTab,
   ParsedPokemonSheet,
   PokemonType
@@ -29,6 +32,7 @@ import { STUDY_MODULES } from '../../core/wiki/study-guide';
 import { formatCountdown } from '../../core/wiki/timers';
 import { combineXpMultipliers } from '../../core/wiki/xp';
 import { AutoTab } from './AutoTab';
+import { CoachChatTab } from './CoachChatTab';
 import { LivesTab } from './LivesTab';
 import { PokeOrb } from './PokeOrb';
 import { PokemonTab } from './PokemonTab';
@@ -38,6 +42,7 @@ import { TypesTab } from './TypesTab';
 interface CoachDrawerProps {
   account: AccountRuntimeState;
   activeTab: DrawerTab;
+  aiConfig: CoachAiConfig;
   novatoMedianLevel: number;
   onChangeTab: (tab: DrawerTab) => void;
   onUpdateAccount: (patch: Partial<AccountConfig>) => void;
@@ -46,6 +51,11 @@ interface CoachDrawerProps {
   onTriggerManualBuy: () => void;
   onResetDeathLoop: () => void;
   onOpenLiveChannel: (url: string, external: boolean) => void;
+  onAskCoach: (
+    question: string,
+    history: CoachChatMessage[]
+  ) => Promise<{ content: string; sources: string[]; engineLabel: string }>;
+  onOpenSettings: () => void;
   onInspectManualPokemon: (sheet: ParsedPokemonSheet) => void;
   onCopyText: (text: string) => void;
 }
@@ -59,6 +69,7 @@ const STAGE_OPTIONS: ReadonlyArray<{ id: EvolutionStage; label: string }> = [
 export function CoachDrawer({
   account,
   activeTab,
+  aiConfig,
   novatoMedianLevel,
   onChangeTab,
   onUpdateAccount,
@@ -67,11 +78,14 @@ export function CoachDrawer({
   onTriggerManualBuy,
   onResetDeathLoop,
   onOpenLiveChannel,
+  onAskCoach,
+  onOpenSettings,
   onInspectManualPokemon,
   onCopyText
 }: CoachDrawerProps) {
   const [copied, setCopied] = useState(false);
-  const [coachView, setCoachView] = useState<'live' | 'studies'>('live');
+  const [coachView, setCoachView] = useState<'live' | 'chat' | 'studies'>('live');
+  const [chatByAccount, setChatByAccount] = useState<Record<string, CoachChatMessage[]>>({});
   const [now, setNow] = useState(() => new Date());
 
   // XP Multiplier Lab state
@@ -222,13 +236,13 @@ export function CoachDrawer({
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {activeTab === 'coach' && (
           <div className="space-y-4">
-            {/* Sub-switcher: Ao vivo vs Estudos */}
-            <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-wash border border-soft">
+            {/* Sub-switcher: Ao vivo | Chat | Estudos */}
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-wash border border-soft">
               <button
                 type="button"
                 aria-pressed={coachView === 'live'}
                 onClick={() => setCoachView('live')}
-                className={`h-7 rounded-full text-[11px] font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`h-7 rounded-full text-[11px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
                   coachView === 'live'
                     ? 'bg-surface text-ink shadow-xs border border-soft'
                     : 'text-muted hover:text-ink border border-transparent'
@@ -239,9 +253,22 @@ export function CoachDrawer({
               </button>
               <button
                 type="button"
+                aria-pressed={coachView === 'chat'}
+                onClick={() => setCoachView('chat')}
+                className={`h-7 rounded-full text-[11px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
+                  coachView === 'chat'
+                    ? 'bg-surface text-ink shadow-xs border border-soft'
+                    : 'text-muted hover:text-ink border border-transparent'
+                }`}
+              >
+                <MessageCircle className="w-3 h-3" strokeWidth={1.75} aria-hidden="true" />
+                <span>Chat IA</span>
+              </button>
+              <button
+                type="button"
                 aria-pressed={coachView === 'studies'}
                 onClick={() => setCoachView('studies')}
-                className={`h-7 rounded-full text-[11px] font-medium flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                className={`h-7 rounded-full text-[11px] font-medium flex items-center justify-center gap-1 transition-all cursor-pointer ${
                   coachView === 'studies'
                     ? 'bg-surface text-ink shadow-xs border border-soft'
                     : 'text-muted hover:text-ink border border-transparent'
@@ -252,7 +279,18 @@ export function CoachDrawer({
               </button>
             </div>
 
-            {coachView === 'live' ? (
+            {coachView === 'chat' ? (
+              <CoachChatTab
+                account={account}
+                aiConfig={aiConfig}
+                messages={chatByAccount[account.config.id] ?? []}
+                onMessagesChange={(next) =>
+                  setChatByAccount((prev) => ({ ...prev, [account.config.id]: next }))
+                }
+                onAskCoach={onAskCoach}
+                onOpenSettings={onOpenSettings}
+              />
+            ) : coachView === 'live' ? (
               <div className="space-y-5">
                 {/* Poké-Buddy Orb + Speech Bubble */}
                 <section className="flex items-start gap-3">

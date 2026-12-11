@@ -59,7 +59,13 @@ const FALLBACK_STATE: AppState = {
     alertNotifications: true,
     autoUpdateEnabled: true,
     autoRestartOnUpdate: true,
-    novatoMedianLevel: 1605
+    novatoMedianLevel: 1605,
+    ai: {
+      provider: 'local',
+      model: 'wiki-rag',
+      ollamaUrl: 'http://localhost:11434',
+      hasApiKey: false
+    }
   },
   layout: {
     activeTab: 'dashboard',
@@ -68,7 +74,7 @@ const FALLBACK_STATE: AppState = {
   },
   update: {
     status: 'idle',
-    currentVersion: '1.2.0',
+    currentVersion: '1.3.0',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -236,6 +242,7 @@ export default function App() {
           <CoachDrawer
             account={activeAccount}
             activeTab={state.layout.drawerTab}
+            aiConfig={state.settings.ai}
             novatoMedianLevel={state.settings.novatoMedianLevel}
             onChangeTab={(drawerTab: DrawerTab) => void setLayout({ drawerTab })}
             onUpdateAccount={(patch) => {
@@ -273,6 +280,21 @@ export default function App() {
                 });
               }
             }}
+            onAskCoach={async (question, history) => {
+              if (!bridge) {
+                return {
+                  content: 'Chat do Coach disponível no app desktop.',
+                  sources: [],
+                  engineLabel: 'Wiki Local'
+                };
+              }
+              return await bridge.askCoach({
+                accountId: activeAccount.config.id,
+                question,
+                history
+              });
+            }}
+            onOpenSettings={() => void openSettings(true)}
             onInspectManualPokemon={(sheet: ParsedPokemonSheet) => {
               if (bridge) {
                 void bridge.inspectManualPokemon(activeAccount.config.id, sheet).then(setState);
@@ -292,6 +314,9 @@ export default function App() {
           }
           onSave={(patch: Partial<AppSettings>) => {
             if (bridge) void bridge.updateSettings(patch).then(setState);
+          }}
+          onSetAiApiKey={(plainKey: string) => {
+            if (bridge) void bridge.setAiApiKey(plainKey).then(setState);
           }}
           onCheckForUpdates={() => {
             if (bridge) void bridge.checkForUpdates().then(setState);

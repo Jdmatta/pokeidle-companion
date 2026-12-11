@@ -265,6 +265,24 @@ export interface UpdateState {
   lastCheckedAt: number | null;
 }
 
+export type CoachAiProvider = 'local' | 'gemini' | 'openai' | 'ollama';
+
+export interface CoachAiConfig {
+  provider: CoachAiProvider;
+  model: string;
+  ollamaUrl: string;
+  hasApiKey: boolean;
+}
+
+export interface CoachChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  sources?: string[];
+  engineLabel?: string;
+  timestamp: number;
+}
+
 export interface AppSettings {
   pokeidleUrl: string;
   theme: ThemeMode;
@@ -273,11 +291,13 @@ export interface AppSettings {
   autoUpdateEnabled: boolean;
   autoRestartOnUpdate: boolean;
   novatoMedianLevel: number;
+  ai: CoachAiConfig;
 }
 
 export interface PersistedConfig {
   accounts: AccountConfig[];
   settings: AppSettings;
+  aiSecretEnc?: string;
 }
 
 export type DrawerTab = 'coach' | 'pokemon' | 'auto' | 'lives' | 'types' | 'timers';

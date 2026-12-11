@@ -4,6 +4,7 @@ import {
   AccountConfig,
   AppSettings,
   AppState,
+  CoachChatMessage,
   ParsedPokemonSheet,
   ShellLayout
 } from '../core/types';
@@ -50,6 +51,12 @@ export interface PokeIdleShellApi {
     url: string,
     external?: boolean
   ) => Promise<{ ok: boolean; error?: string }>;
+  setAiApiKey: (plainKey: string) => Promise<AppState>;
+  askCoach: (payload: {
+    accountId: string;
+    question: string;
+    history: CoachChatMessage[];
+  }) => Promise<{ content: string; sources: string[]; engineLabel: string }>;
   quitApp: () => Promise<void>;
   onStateUpdate: (cb: (state: AppState) => void) => () => void;
   onPokemonInspected: (
@@ -83,6 +90,8 @@ const api: PokeIdleShellApi = {
   deferUpdate: () => ipcRenderer.invoke('shell:defer-update'),
   openLiveChannel: (accountId, url, external = false) =>
     ipcRenderer.invoke('shell:open-live-channel', accountId, url, external),
+  setAiApiKey: (plainKey) => ipcRenderer.invoke('shell:set-ai-api-key', plainKey),
+  askCoach: (payload) => ipcRenderer.invoke('shell:ask-coach', payload),
   quitApp: () => ipcRenderer.invoke('shell:quit-app'),
   onStateUpdate: (cb) => {
     const handler = (_event: unknown, state: AppState) => cb(state);

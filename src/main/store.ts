@@ -3,9 +3,16 @@ import path from 'node:path';
 import { isInvalidHuntLabel } from '../core/automation/protocol-mapper';
 import { createDefaultAutomationConfig, NPC_CATALOG_MAP } from '../core/automation/restock-planner';
 import {
+  DEFAULT_AI_MODELS,
+  DEFAULT_OLLAMA_URL,
+  isAllowedOllamaUrl
+} from '../core/coach/agent-engine';
+import {
   AccountAutomationConfig,
   AccountConfig,
   AppSettings,
+  CoachAiConfig,
+  CoachAiProvider,
   MAX_ACCOUNTS,
   PersistedConfig,
   RestockItemRule
@@ -13,6 +20,31 @@ import {
 import { NOVATO_SHIELD_DEFAULT_MEDIAN } from '../core/wiki/types';
 
 export { MAX_ACCOUNTS };
+
+const VALID_AI_PROVIDERS = new Set<CoachAiProvider>(['local', 'gemini', 'openai', 'ollama']);
+
+function sanitizeAiConfig(raw: unknown, hasSecret: boolean): CoachAiConfig {
+  const obj = (raw && typeof raw === 'object' ? raw : {}) as Partial<CoachAiConfig>;
+  const provider: CoachAiProvider =
+    typeof obj.provider === 'string' && VALID_AI_PROVIDERS.has(obj.provider as CoachAiProvider)
+      ? (obj.provider as CoachAiProvider)
+      : 'local';
+  const model =
+    typeof obj.model === 'string' && obj.model.trim()
+      ? obj.model.trim().slice(0, 80)
+      : DEFAULT_AI_MODELS[provider];
+  const ollamaUrl =
+    typeof obj.ollamaUrl === 'string' && isAllowedOllamaUrl(obj.ollamaUrl)
+      ? obj.ollamaUrl.trim()
+      : DEFAULT_OLLAMA_URL;
+
+  return {
+    provider,
+    model,
+    ollamaUrl,
+    hasApiKey: hasSecret
+  };
+}
 
 function sanitizeAutomation(raw: unknown): AccountAutomationConfig {
   const def = createDefaultAutomationConfig();
@@ -84,7 +116,13 @@ export function createDefaultConfig(): PersistedConfig {
       alertNotifications: true,
       autoUpdateEnabled: true,
       autoRestartOnUpdate: true,
-      novatoMedianLevel: NOVATO_SHIELD_DEFAULT_MEDIAN
+      novatoMedianLevel: NOVATO_SHIELD_DEFAULT_MEDIAN,
+      ai: {
+        provider: 'local',
+        model: DEFAULT_AI_MODELS.local,
+        ollamaUrl: DEFAULT_OLLAMA_URL,
+        hasApiKey: false
+      }
     }
   };
 }
@@ -112,6 +150,8 @@ function sanitizeConfig(raw: unknown): PersistedConfig {
 
   const accounts = validAccounts.length > 0 ? validAccounts : fallback.accounts;
   const s = (obj.settings && typeof obj.settings === 'object' ? obj.settings : {}) as Partial<AppSettings>;
+  const aiSecretEnc =
+    typeof obj.aiSecretEnc === 'string' && obj.aiSecretEnc.trim() ? obj.aiSecretEnc.trim() : undefined;
 
   return {
     accounts,
@@ -131,8 +171,10 @@ function sanitizeConfig(raw: unknown): PersistedConfig {
       novatoMedianLevel:
         typeof s.novatoMedianLevel === 'number' && Number.isFinite(s.novatoMedianLevel) && s.novatoMedianLevel > 0
           ? Math.floor(s.novatoMedianLevel)
-          : fallback.settings.novatoMedianLevel
-    }
+          : fallback.settings.novatoMedianLevel,
+      ai: sanitizeAiConfig(s.ai, Boolean(aiSecretEnc))
+    },
+    ...(aiSecretEnc ? { aiSecretEnc } : {})
   };
 }
 
@@ -264,13 +306,41 @@ export function createStore(filePath: string) {
         Number.isFinite(merged.novatoMedianLevel) &&
         merged.novatoMedianLevel >= 1
           ? Math.floor(merged.novatoMedianLevel)
-          : current.settings.novatoMedianLevel
+          : current.settings.novatoMedianLevel,
+      ai: sanitizeAiConfig(
+        patch.ai ? { ...current.settings.ai, ...patch.ai } : current.settings.ai,
+        Boolean(current.aiSecretEnc)
+      )
     };
     save({
       ...current,
       settings: nextSettings
     });
     return nextSettings;
+  }
+
+  function setAiSecretEncrypted(encBase64: string | null): void {
+    const clean = encBase64 && encBase64.trim() ? encBase64.trim() : undefined;
+    const nextConfig: PersistedConfig = {
+      ...current,
+      settings: {
+        ...current.settings,
+        ai: {
+          ...current.settings.ai,
+          hasApiKey: Boolean(clean)
+        }
+      }
+    };
+    if (clean) {
+      nextConfig.aiSecretEnc = clean;
+    } else {
+      delete nextConfig.aiSecretEnc;
+    }
+    save(nextConfig);
+  }
+
+  function getAiSecretEncrypted(): string | null {
+    return current.aiSecretEnc ?? null;
   }
 
   return {
@@ -280,7 +350,9 @@ export function createStore(filePath: string) {
     addAccount,
     removeAccount,
     updateAccount,
-    updateSettings
+    updateSettings,
+    setAiSecretEncrypted,
+    getAiSecretEncrypted
   };
 }
 

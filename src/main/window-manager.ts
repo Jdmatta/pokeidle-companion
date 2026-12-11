@@ -3,6 +3,7 @@ import {
   Notification,
   WebContentsView,
   ipcMain,
+  safeStorage,
   shell
 } from 'electron';
 import path from 'node:path';
@@ -24,6 +25,7 @@ import {
   AppSettings,
   AppState,
   AutomationLogEntry,
+  CoachChatMessage,
   HuntCatalogEntry,
   ParsedPokemonSheet,
   ShellLayout,
@@ -31,6 +33,7 @@ import {
   UpdateState
 } from '../core/types';
 import { PortableAutoUpdater } from './auto-updater';
+import { askCoachAgent } from './coach-agent';
 import { AppStore } from './store';
 
 export const TOP_BAR_HEIGHT = 48;
@@ -122,7 +125,7 @@ export class WindowManager {
   private updater: PortableAutoUpdater | null = null;
   private updateState: UpdateState = {
     status: 'idle',
-    currentVersion: '1.2.0',
+    currentVersion: '1.3.0',
     latestVersion: null,
     downloadProgress: 0,
     releaseUrl: null,
@@ -981,6 +984,70 @@ export class WindowManager {
         return this.openLiveChannelWindow(accountId, url, Boolean(external));
       }
     );
+
+    ipcMain.handle('shell:set-ai-api-key', (e, plainKey: string) => {
+      assertShellSender(e);
+      const trimmed = typeof plainKey === 'string' ? plainKey.trim() : '';
+      if (!trimmed) {
+        this.store.setAiSecretEncrypted(null);
+      } else if (safeStorage.isEncryptionAvailable()) {
+        const enc = safeStorage.encryptString(trimmed).toString('base64');
+        this.store.setAiSecretEncrypted(`dpapi:${enc}`);
+      } else {
+        // Fallback encoding only if OS keyring unavailable
+        this.store.setAiSecretEncrypted(`b64:${Buffer.from(trimmed, 'utf8').toString('base64')}`);
+      }
+      this.broadcastState();
+      return this.getAppState();
+    });
+
+    ipcMain.handle(
+      'shell:ask-coach',
+      async (
+        e,
+        payload: { accountId: string; question: string; history: CoachChatMessage[] }
+      ) => {
+        assertShellSender(e);
+        const cfg = this.store.getConfig();
+        const rt =
+          this.runtimeMap.get(payload?.accountId) ??
+          this.runtimeMap.values().next().value;
+        if (!rt) {
+          return {
+            content: 'Nenhuma conta ativa encontrada.',
+            sources: [],
+            engineLabel: 'Wiki Local'
+          };
+        }
+
+        const apiKey = this.decryptStoredAiKey();
+        return await askCoachAgent({
+          question: String(payload?.question ?? ''),
+          history: Array.isArray(payload?.history) ? payload.history : [],
+          account: rt,
+          novatoMedianLevel: cfg.settings.novatoMedianLevel,
+          aiConfig: cfg.settings.ai,
+          apiKey
+        });
+      }
+    );
+  }
+
+  private decryptStoredAiKey(): string | null {
+    const raw = this.store.getAiSecretEncrypted();
+    if (!raw) return null;
+    try {
+      if (raw.startsWith('dpapi:')) {
+        if (!safeStorage.isEncryptionAvailable()) return null;
+        return safeStorage.decryptString(Buffer.from(raw.slice(6), 'base64'));
+      }
+      if (raw.startsWith('b64:')) {
+        return Buffer.from(raw.slice(4), 'base64').toString('utf8');
+      }
+      return null;
+    } catch {
+      return null;
+    }
   }
 
   private findAccountIdByWebContentsId(wcId: number): string | null {

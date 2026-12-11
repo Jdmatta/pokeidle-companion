@@ -12,7 +12,8 @@ App desktop Windows **100% local** para jogar, estudar e escalar no **PokeIdle**
   - Ao morrer na hunt, envia `centro.curar` (Enfermeira Joy) → `shop.buy` (Market NPC) → `hunt.select` (slug exato da hunt onde você estava), com botão extra **"Comprar itens agora (Script)"** para repor estoque sem sair da hunt.
   - **Proteção estrita de Gold:** respeita **Gold máximo para gastar por ciclo** (`maxGoldToSpend`) e **Gold mínimo para manter na bolsa** (`minGoldToKeep`), com simulador ao vivo e espaçamento seguro entre comandos (≥ 1,35s).
   - **Anti-loop de morte:** pausa a automação se morrer mais de X vezes em 5 minutos para evitar perda em cascata de 10% de XP.
-- **Coach Ao Vivo & Estudos Pokémon (`Coach` → `Ao vivo` | `Estudos`):**
+- **Coach Ao Vivo, Chat com Agente IA & Estudos (`Coach` → `Ao vivo` | `Chat IA` | `Estudos`):**
+  - **Chat com Agente Coach embutido:** tire dúvidas em tempo real lendo o estado ao vivo da sua conta + **todas as 378 seções da Wiki oficial** (RAG local gratuito e instantâneo sem precisar de API Key, ou conecte **Gemini**, **OpenAI** ou **Ollama local** com chave criptografada via DPAPI do Windows).
   - Ação principal em tempo real + próximo marco cúbico de região + 2 dicas concisas.
   - **Laboratório de Multiplicador de XP** (VIP, XP Boost, Guild, Twitch, Kick, Sacrifício, Atrasados).
   - **Estudo de Captura & ROI por Pokébola** (fórmula exata da Wiki por estágio evolutivo + boosts, mostrando chance %, média de arremessos e custo médio em Gold).

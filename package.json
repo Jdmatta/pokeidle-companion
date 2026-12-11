@@ -1,6 +1,6 @@
 {
   "name": "pokeidle-companion",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "author": "Jdmatta",
   "description": "Companion desktop app for PokeIdle MMO with multi-account tray isolation, dark mode, death auto-recovery & NPC restock, live leveling coach, Pokémon build studies, and automatic Pokedex scanner.",
   "main": "dist/main/index.cjs",

@@ -1,6 +1,7 @@
-import { ArrowDownToLine, Bug, Moon, RefreshCw, Sun, X } from 'lucide-react';
+import { ArrowDownToLine, Bot, Bug, KeyRound, Moon, RefreshCw, Sun, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { AppSettings, ThemeMode, UpdateState } from '../../core/types';
+import { DEFAULT_AI_MODELS } from '../../core/coach/agent-engine';
+import { AppSettings, CoachAiProvider, ThemeMode, UpdateState } from '../../core/types';
 import type { DomSnapshot } from '../../preload/shell-preload';
 
 interface SettingsModalProps {
@@ -8,6 +9,7 @@ interface SettingsModalProps {
   update: UpdateState;
   activeAccountId: string | null;
   onSave: (patch: Partial<AppSettings>) => void;
+  onSetAiApiKey: (plainKey: string) => void;
   onCheckForUpdates: () => void;
   onApplyUpdate: () => void;
   onClose: () => void;
@@ -50,6 +52,7 @@ export function SettingsModal({
   update,
   activeAccountId,
   onSave,
+  onSetAiApiKey,
   onCheckForUpdates,
   onApplyUpdate,
   onClose,
@@ -62,6 +65,10 @@ export function SettingsModal({
   const [alerts, setAlerts] = useState(settings.alertNotifications);
   const [autoUpdate, setAutoUpdate] = useState(settings.autoUpdateEnabled);
   const [autoRestart, setAutoRestart] = useState(settings.autoRestartOnUpdate);
+  const [aiProvider, setAiProvider] = useState<CoachAiProvider>(settings.ai.provider);
+  const [aiModel, setAiModel] = useState(settings.ai.model);
+  const [ollamaUrl, setOllamaUrl] = useState(settings.ai.ollamaUrl);
+  const [apiKeyDraft, setApiKeyDraft] = useState('');
   const [diag, setDiag] = useState<DomSnapshot | null>(null);
   const [loadingDiag, setLoadingDiag] = useState(false);
 
@@ -73,6 +80,11 @@ export function SettingsModal({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
+  const handleProviderChange = (next: CoachAiProvider) => {
+    setAiProvider(next);
+    setAiModel(DEFAULT_AI_MODELS[next]);
+  };
+
   const handleSave = () => {
     onSave({
       theme,
@@ -81,8 +93,17 @@ export function SettingsModal({
       minimizeToTray,
       alertNotifications: alerts,
       autoUpdateEnabled: autoUpdate,
-      autoRestartOnUpdate: autoRestart
+      autoRestartOnUpdate: autoRestart,
+      ai: {
+        provider: aiProvider,
+        model: aiModel.trim() || DEFAULT_AI_MODELS[aiProvider],
+        ollamaUrl: ollamaUrl.trim() || 'http://localhost:11434',
+        hasApiKey: settings.ai.hasApiKey
+      }
     });
+    if (apiKeyDraft.trim()) {
+      onSetAiApiKey(apiKeyDraft.trim());
+    }
     onClose();
   };
 
@@ -259,6 +280,107 @@ export function SettingsModal({
                 </button>
               )}
             </div>
+          </div>
+
+          {/* Coach AI Agent Settings */}
+          <div className="pt-4 border-t border-rule space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="font-medium text-ink inline-flex items-center gap-1.5">
+                <Bot className="w-3.5 h-3.5 text-subtle" aria-hidden="true" />
+                Agente IA do Coach (Chat)
+              </div>
+              <span className="text-[10.5px] text-muted">
+                Wiki oficial (378 seções) sempre incluída
+              </span>
+            </div>
+
+            <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-wash border border-soft">
+              {(
+                [
+                  ['local', 'Wiki Local'],
+                  ['gemini', 'Gemini'],
+                  ['openai', 'OpenAI'],
+                  ['ollama', 'Ollama']
+                ] as const
+              ).map(([id, lbl]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => handleProviderChange(id)}
+                  className={`h-7 rounded-full text-[11px] font-medium cursor-pointer transition-colors ${
+                    aiProvider === id
+                      ? 'bg-surface text-ink shadow-xs border border-soft'
+                      : 'text-muted hover:text-ink border border-transparent'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {aiProvider !== 'local' && (
+              <div className="rounded-xl bg-wash border border-soft p-3 space-y-2.5">
+                <div className="space-y-1">
+                  <label htmlFor="settings-ai-model" className="text-[11px] text-subtle block">
+                    Modelo
+                  </label>
+                  <input
+                    id="settings-ai-model"
+                    value={aiModel}
+                    onChange={(e) => setAiModel(e.target.value)}
+                    className="w-full bg-surface border border-soft rounded-lg px-2.5 py-1.5 text-ink font-mono-num text-xs"
+                  />
+                </div>
+
+                {aiProvider === 'ollama' ? (
+                  <div className="space-y-1">
+                    <label htmlFor="settings-ollama-url" className="text-[11px] text-subtle block">
+                      URL do Ollama (somente localhost)
+                    </label>
+                    <input
+                      id="settings-ollama-url"
+                      value={ollamaUrl}
+                      onChange={(e) => setOllamaUrl(e.target.value)}
+                      className="w-full bg-surface border border-soft rounded-lg px-2.5 py-1.5 text-ink font-mono-num text-xs"
+                    />
+                  </div>
+                ) : (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <label
+                        htmlFor="settings-ai-key"
+                        className="text-[11px] text-subtle inline-flex items-center gap-1"
+                      >
+                        <KeyRound className="w-3 h-3" aria-hidden="true" />
+                        API Key ({aiProvider === 'gemini' ? 'Google AI Studio' : 'OpenAI'})
+                      </label>
+                      {settings.ai.hasApiKey && (
+                        <button
+                          type="button"
+                          onClick={() => onSetAiApiKey('')}
+                          className="text-[10px] hover:underline cursor-pointer"
+                          style={{ color: 'var(--color-poke)' }}
+                        >
+                          Remover chave salva
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      id="settings-ai-key"
+                      type="password"
+                      value={apiKeyDraft}
+                      onChange={(e) => setApiKeyDraft(e.target.value)}
+                      placeholder={
+                        settings.ai.hasApiKey
+                          ? '•••••••••• (criptografada com DPAPI do Windows)'
+                          : 'Cole sua API Key aqui (criptografada localmente)'
+                      }
+                      className="w-full bg-surface border border-soft rounded-lg px-2.5 py-1.5 text-ink font-mono-num text-xs"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="pt-4 border-t border-rule space-y-1.5">
