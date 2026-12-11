@@ -1,7 +1,44 @@
+# Dependencies
 node_modules/
+
+# Build & packaging outputs
 dist/
 release/
+*.exe
+*.msi
+*.nsis.7z
+*.blockmap
+
+# Environment & secrets (NEVER commit)
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+*.pfx
+*.p12
+*.secret
+secrets.*
+
+# Local user data, Electron sessions, cookies, databases & backups
+config.json
+userData/
+Partitions/
+Local Storage/
+Session Storage/
+Cookies
+Cookies-journal
+*.sqlite
+*.sqlite3
+*.db
+*.bak
+*.corrupt.bak
+*.tmp
+
+# Logs & OS artifacts
 *.log
-Thumbs.db
+npm-debug.log*
 .DS_Store
+Thumbs.db
+desktop.ini

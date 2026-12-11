@@ -1,6 +1,25 @@
 # PokeIdle Companion
 
-App desktop Windows 100% local para jogar e escalar no **PokeIdle**, com suporte a até **4 contas isoladas**, proteção na bandeja do sistema contra fechamento acidental, **Coach em tempo real**, **análise automática de Pokémon** ao abrir a ficha no jogo, guia de **Tipos/Dia Sazonal** e **relógios BRT** dos eventos do servidor.
+App desktop Windows **100% local** para jogar, estudar e escalar no **PokeIdle** (`https://pokeidle.io`), seguindo exatamente as fórmulas e regras oficiais da Wiki.
+
+## Recursos principais
+
+- **Multi-contas isoladas (até 4):** sessões independentes (`persist:pokeidle-<id>`) em segundo plano sem congelamento, respeitando o teto de 4 contas do grupo de vínculo da Wiki.
+- **Proteção na bandeja (System Tray):** clicar no `X` minimiza para a bandeja por padrão para nunca fechar sua hunt sem querer (`Ctrl+Q` ou menu da bandeja para sair de verdade).
+- **Modo Claro & Modo Escuro/Noturno:** estética minimalista inspirada em galeria (`adamperlis.com`) + hardware Pokémon (`PokeOrb`), com alternância em 1 clique no topo (Sol/Lua) e barra nativa sincronizada no Windows.
+- **Automação de Recuperação & Reposição NPC (`Auto`):**
+  - Detecta queda no Centro Pokémon, cura o time na Enfermeira Joy, compra Poções, Revives e Pokébolas no Market NPC e volta automaticamente para a mesma hunt.
+  - **Proteção estrita de Gold:** respeita **Gold máximo para gastar por ciclo** (`maxGoldToSpend`) e **Gold mínimo para manter na bolsa** (`minGoldToKeep`), com simulador ao vivo e espaçamento seguro entre cliques (≥ 1,6s).
+  - **Anti-loop de morte:** pausa a automação se morrer mais de X vezes em 5 minutos para evitar perda em cascata de 10% de XP.
+- **Coach Ao Vivo & Estudos Pokémon (`Coach` → `Ao vivo` | `Estudos`):**
+  - Ação principal em tempo real + próximo marco cúbico de região + 2 dicas concisas.
+  - **Laboratório de Multiplicador de XP** (VIP, XP Boost, Guild, Twitch, Kick, Sacrifício, Atrasados).
+  - **Estudo de Captura & ROI por Pokébola** (fórmula exata da Wiki por estágio evolutivo + boosts, mostrando chance %, média de arremessos e custo médio em Gold).
+  - **5 Cadernos Táticos** (Progressão, Combate, Economia, Endgame PvE e PvP/Ginásio).
+- **Pokédex Automática & Estudo de Build (`Poké`):**
+  - Escaneia automaticamente qualquer ficha aberta no jogo (Equipe, Depot, Coleção ou Mercado) sem precisar colar texto.
+  - Exibe veredito prático, taxas reais de Gemas/Coins, desconto de IV de Speed e **Estudo de Build** (Alcance PvP, Z-Move Físico vs Especial, Investida física e ROI de Refino).
+- **Tipos & Relógios BRT:** matriz 18×18 amplificada da hunt (`×2,5`, `×5,5`, `×0,333`, `×0,167`, `×0`), Dia Sazonal, Shield do Novato e contagens regressivas oficiais BRT.
 
 ## Rodando localmente
 
@@ -9,12 +28,13 @@ npm install
 npm run dev
 ```
 
-## Testes e Build
+## Testes, Typecheck e Build
 
 ```powershell
 npm test
 npm run typecheck
 npm run build
+npx electron . --smoke-test
 ```
 
 ## Gerar `.exe` portátil para compartilhar com amigos
@@ -23,4 +43,4 @@ npm run build
 npm run dist
 ```
 
-O executável será gerado em `release/PokeIdle-Companion-1.0.0-portable.exe`. Cada pessoa roda localmente no próprio PC sem servidor nem compartilhamento de sessão.
+O executável portátil será gerado em `release/PokeIdle-Companion-1.0.0-portable.exe`. Cada pessoa roda localmente no próprio PC sem servidor central nem compartilhamento de sessão ou credenciais.
