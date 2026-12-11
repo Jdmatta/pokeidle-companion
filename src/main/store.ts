@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { isInvalidHuntLabel } from '../core/automation/protocol-mapper';
 import { createDefaultAutomationConfig, NPC_CATALOG_MAP } from '../core/automation/restock-planner';
 import {
   AccountAutomationConfig,
@@ -44,7 +45,10 @@ function sanitizeAutomation(raw: unknown): AccountAutomationConfig {
   return {
     autoRecoverEnabled: Boolean(obj.autoRecoverEnabled),
     autoBuyEnabled: Boolean(obj.autoBuyEnabled),
-    pinnedHuntName: typeof obj.pinnedHuntName === 'string' ? obj.pinnedHuntName.slice(0, 80) : '',
+    pinnedHuntName:
+      typeof obj.pinnedHuntName === 'string' && !isInvalidHuntLabel(obj.pinnedHuntName)
+        ? obj.pinnedHuntName.trim().slice(0, 80)
+        : '',
     maxGoldToSpend:
       typeof obj.maxGoldToSpend === 'number' && Number.isFinite(obj.maxGoldToSpend) && obj.maxGoldToSpend >= 0
         ? Math.floor(obj.maxGoldToSpend)

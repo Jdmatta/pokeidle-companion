@@ -1,14 +1,48 @@
-import { ipcRenderer } from 'electron';
+import { ipcRenderer, webFrame } from 'electron';
+import {
+  buildServerCatalogIndex,
+  extractTelemetryFromWsState,
+  isInvalidHuntLabel,
+  mapServerItemToNpcId,
+  RawServerEstado,
+  RawWelcomePayload,
+  resolveHuntSlug,
+  ServerCatalogIndex,
+  stripHuntLabelSuffix
+} from '../core/automation/protocol-mapper';
 import type { RecoveryStep } from '../core/automation/recovery-machine';
 import { parsePokemonModalText } from '../core/parser/pokemon-parser';
-import { parseGameHudText } from '../core/parser/telemetry-parser';
+import { parseCompactNumber, parseGameHudText } from '../core/parser/telemetry-parser';
+import type { AccountTelemetry, InventorySnapshot } from '../core/types';
+import { buildMainWorldWsBridgeScript } from './ws-bridge-script';
 
 let lastPokemonSignature = '';
 let lastTelemetrySignature = '';
 let scanTimer: ReturnType<typeof setTimeout> | null = null;
 let isExecutingRecovery = false;
 
-const ACTION_DELAY_MS = 1600;
+let wsConnected = false;
+let serverCatalog: ServerCatalogIndex = buildServerCatalogIndex(null);
+let latestWsState: RawServerEstado | null = null;
+
+interface BridgeExecResult {
+  ok: boolean;
+  mode?: string;
+  confirmed?: boolean;
+  alreadyThere?: boolean;
+  timedOut?: boolean;
+  goldBefore?: number | null;
+  goldAfter?: number | null;
+  qtyBefore?: number | null;
+  qtyAfter?: number | null;
+  slug?: string;
+  error?: string;
+}
+
+const pendingBridgeCalls = new Map<string, (res: BridgeExecResult) => void>();
+
+const WS_ACTION_DELAY_MS = 1350;
+const DOM_ACTION_DELAY_MS = 1500;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -16,6 +50,233 @@ function sleep(ms: number): Promise<void> {
 
 function logAuto(level: 'info' | 'action' | 'warn' | 'error', message: string): void {
   ipcRenderer.send('game:automation-log', { level, message });
+}
+
+function injectMainWorldWsBridge(): void {
+  try {
+    void webFrame.executeJavaScript(buildMainWorldWsBridgeScript());
+  } catch {
+    // ignore if frame not ready yet
+  }
+}
+
+// Inject immediately at document_start BEFORE app.js runs `new WebSocket(...)`
+injectMainWorldWsBridge();
+
+function sendWsBridgeExec(action: Record<string, unknown>, timeoutMs = 4000): Promise<BridgeExecResult> {
+  return new Promise((resolve) => {
+    const requestId = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const timer = setTimeout(() => {
+      pendingBridgeCalls.delete(requestId);
+      resolve({ ok: false, error: 'bridge_timeout' });
+    }, timeoutMs);
+
+    pendingBridgeCalls.set(requestId, (result) => {
+      clearTimeout(timer);
+      resolve(result);
+    });
+
+    window.postMessage(
+      {
+        __pokeidleBridge: 'to-page',
+        type: 'exec',
+        requestId,
+        action
+      },
+      window.location.origin
+    );
+  });
+}
+
+function emitMergedTelemetry(): void {
+  const domData = readExactDomTelemetry();
+  const wsData = latestWsState ? extractTelemetryFromWsState(latestWsState, serverCatalog) : {};
+
+  // WS data is authoritative for gold, level, inventory, huntSlug, huntName, inPokemonCenter, seasonalType;
+  // DOM fills in XP/h, Gold/h, disconnected overlay, and acts as backup when WS isn't open yet.
+  const merged: Partial<AccountTelemetry> = {
+    ...domData,
+    ...wsData,
+    inventory: {
+      ...(domData.inventory ?? {}),
+      ...(wsData.inventory ?? {})
+    },
+    disconnected: domData.disconnected ?? wsData.disconnected ?? false,
+    updatedAt: Date.now()
+  };
+
+  if (Object.keys(merged.inventory ?? {}).length === 0) {
+    delete merged.inventory;
+  }
+
+  const sig = JSON.stringify({
+    lvl: merged.trainerLevel ?? null,
+    gold: merged.currentGold ?? null,
+    inv: merged.inventory ?? null,
+    hunt: merged.huntName ?? null,
+    slug: merged.huntSlug ?? null,
+    xp: merged.xpPerHour ?? null,
+    goldH: merged.goldPerHour ?? null,
+    day: merged.seasonalType ?? null,
+    center: merged.inPokemonCenter ?? false,
+    dc: merged.disconnected ?? false
+  });
+
+  if (sig !== lastTelemetrySignature) {
+    lastTelemetrySignature = sig;
+    ipcRenderer.send('game:telemetry', merged);
+  }
+}
+
+// Listen to messages from our Main-World WebSocket Bridge
+window.addEventListener('message', (ev) => {
+  if (ev.source !== window || ev.origin !== window.location.origin) return;
+  const msg = ev.data;
+  if (!msg || msg.__pokeidleBridge !== 'from-page') return;
+
+  if (msg.type === 'ws-status') {
+    const nextConnected = Boolean(msg.connected);
+    if (nextConnected !== wsConnected) {
+      wsConnected = nextConnected;
+      ipcRenderer.send('game:ws-status', { connected: wsConnected });
+    }
+    return;
+  }
+
+  if (msg.type === 'welcome') {
+    wsConnected = true;
+    ipcRenderer.send('game:ws-status', { connected: true });
+    if (msg.catalog) {
+      serverCatalog = buildServerCatalogIndex(msg.catalog as RawWelcomePayload);
+      if (serverCatalog.hunts.length > 0) {
+        ipcRenderer.send('game:hunts-catalog', { hunts: serverCatalog.hunts });
+      }
+    }
+    if (msg.estado) {
+      latestWsState = msg.estado as RawServerEstado;
+    }
+    emitMergedTelemetry();
+    return;
+  }
+
+  if (msg.type === 'estado' && msg.estado) {
+    if (!wsConnected) {
+      wsConnected = true;
+      ipcRenderer.send('game:ws-status', { connected: true });
+    }
+    latestWsState = msg.estado as RawServerEstado;
+    emitMergedTelemetry();
+    return;
+  }
+
+  if (msg.type === 'exec-result' && msg.requestId) {
+    const resolver = pendingBridgeCalls.get(String(msg.requestId));
+    if (resolver) {
+      pendingBridgeCalls.delete(String(msg.requestId));
+      resolver((msg.result ?? { ok: false, error: 'empty_result' }) as BridgeExecResult);
+    }
+  }
+});
+
+/**
+ * Exact DOM reader using real PokeIdle IDs (#tr-level, #tr-gold, #hud-hunt,
+ * #eco-onde, #centro-curar, #auto-*-opts .auto-chip) so it NEVER misreads
+ * "Voltar à hunt ao morrer/reset".
+ */
+function readExactDomTelemetry(): Partial<AccountTelemetry> {
+  if (!document.body) return {};
+  const out: Partial<AccountTelemetry> = {};
+
+  try {
+    const rawBody = (document.body.innerText || '').slice(0, 24_000);
+    const fallbackParsed = parseGameHudText(rawBody);
+    out.disconnected = fallbackParsed.disconnected ?? false;
+    if (fallbackParsed.xpPerHour !== undefined) out.xpPerHour = fallbackParsed.xpPerHour;
+    if (fallbackParsed.goldPerHour !== undefined) out.goldPerHour = fallbackParsed.goldPerHour;
+    if (fallbackParsed.killsPerHour !== undefined) out.killsPerHour = fallbackParsed.killsPerHour;
+    if (fallbackParsed.seasonalType !== undefined) {
+      out.seasonalType = fallbackParsed.seasonalType;
+      out.seasonalDayName = fallbackParsed.seasonalDayName;
+    }
+
+    const lvlEl = document.getElementById('tr-level');
+    if (lvlEl?.textContent) {
+      const lvl = parseCompactNumber(lvlEl.textContent);
+      if (lvl !== null && lvl >= 1) out.trainerLevel = lvl;
+    } else if (fallbackParsed.trainerLevel !== undefined) {
+      out.trainerLevel = fallbackParsed.trainerLevel;
+    }
+
+    const goldEl = document.getElementById('tr-gold');
+    if (goldEl?.textContent) {
+      const gold = parseCompactNumber(goldEl.textContent);
+      if (gold !== null && gold >= 0) out.currentGold = gold;
+    } else if (fallbackParsed.currentGold !== undefined) {
+      out.currentGold = fallbackParsed.currentGold;
+    }
+
+    // Center detection from real buttons (#centro-curar / #eco-curar)
+    const centroCurar = document.getElementById('centro-curar');
+    const ecoCurar = document.getElementById('eco-curar');
+    const curarVisible =
+      (centroCurar && !centroCurar.classList.contains('hidden')) ||
+      (ecoCurar && !ecoCurar.classList.contains('hidden'));
+
+    const hudHuntEl = document.getElementById('hud-hunt') || document.getElementById('eco-onde');
+    const sceneLabel = (hudHuntEl?.textContent || '').trim();
+
+    if (curarVisible || /Centro\s*(de\s*Cerulean|Pok[ée]mon)/i.test(sceneLabel)) {
+      out.inPokemonCenter = true;
+      out.huntName = null;
+      out.huntSlug = null;
+    } else {
+      out.inPokemonCenter = false;
+      if (sceneLabel && !isInvalidHuntLabel(sceneLabel)) {
+        const cleanName = stripHuntLabelSuffix(sceneLabel);
+        if (!isInvalidHuntLabel(cleanName)) {
+          out.huntName = cleanName;
+          const matched = resolveHuntSlug(cleanName, serverCatalog.hunts);
+          if (matched) {
+            out.huntSlug = matched.slug;
+            out.huntName = matched.nome;
+            out.huntLevel = matched.nivel;
+          }
+        }
+      }
+    }
+
+    // Read real item/ball counts from #auto-*-opts .auto-chip
+    const inv: InventorySnapshot = {};
+    let hasInv = false;
+    const chipGroups: Array<[string, 'ball' | 'item', 'heal' | 'revive' | undefined]> = [
+      ['auto-ball-opts', 'ball', undefined],
+      ['auto-potion-opts', 'item', 'heal'],
+      ['auto-revive-opts', 'item', 'revive']
+    ];
+    for (const [hostId, kind, category] of chipGroups) {
+      const host = document.getElementById(hostId);
+      if (!host) continue;
+      const chips = host.querySelectorAll<HTMLElement>('.auto-chip');
+      for (const chip of chips) {
+        const title = chip.getAttribute('title') || '';
+        const namePart = title.split(/[—–-]/)[0].trim();
+        const qtyText = chip.querySelector('.q')?.textContent || '';
+        const qty = parseCompactNumber(qtyText);
+        const npcId = mapServerItemToNpcId({ kind, category, name: namePart });
+        if (npcId && qty !== null && qty >= 0) {
+          inv[npcId] = qty;
+          hasInv = true;
+        }
+      }
+    }
+    if (hasInv) {
+      out.inventory = inv;
+    }
+  } catch {
+    // ignore transient DOM errors
+  }
+
+  return out;
 }
 
 function findClickableByText(patterns: RegExp[], scope: ParentNode = document): HTMLElement | null {
@@ -46,104 +307,191 @@ function setNativeInputValue(input: HTMLInputElement, value: string): void {
 }
 
 async function runHealStep(): Promise<boolean> {
-  const btn = findClickableByText([/Curar\s*equipe/i, /Enfermeira\s*Joy/i, /^Curar$/i]);
+  if (wsConnected) {
+    const res = await sendWsBridgeExec({ type: 'HEAL_TEAM' });
+    if (res.ok) {
+      logAuto('action', '[Script WS] Equipe curada na Enfermeira Joy.');
+      await sleep(WS_ACTION_DELAY_MS);
+      return true;
+    }
+    logAuto('warn', `[Script WS] Falha ao curar (${res.error ?? 'desconhecido'}), tentando botão...`);
+  }
+
+  const exactBtn =
+    (document.getElementById('centro-curar') as HTMLElement | null) ||
+    (document.getElementById('eco-curar') as HTMLElement | null);
+  const btn =
+    (exactBtn && !exactBtn.classList.contains('hidden') ? exactBtn : null) ||
+    findClickableByText([/Curar\s*equipe/i, /Enfermeira\s*Joy/i, /^Curar$/i]);
+
   if (!btn) {
-    logAuto('warn', 'Botão de cura não localizado na tela atual do Centro Pokémon.');
+    logAuto('warn', 'Botão de cura não localizado na tela atual.');
     return false;
   }
   btn.click();
-  logAuto('action', 'Equipe curada na Enfermeira Joy.');
-  await sleep(ACTION_DELAY_MS);
+  logAuto('action', '[DOM] Equipe curada na Enfermeira Joy.');
+  await sleep(DOM_ACTION_DELAY_MS);
   return true;
 }
 
 async function runBuyStep(step: Extract<RecoveryStep, { type: 'BUY_ITEM' }>): Promise<number> {
   const { order } = step;
 
-  // Open Market if not open
-  const marketBtn = findClickableByText([/^Market$/i, /Mercado\s*NPC/i]);
-  if (marketBtn) {
-    marketBtn.click();
-    await sleep(ACTION_DELAY_MS);
-  }
+  // Primary path: direct WebSocket script command { t: 'shop.buy', kind, id, qty }
+  const catalogEntry = serverCatalog.byNpcItemId[order.itemId];
+  if (wsConnected && catalogEntry) {
+    const res = await sendWsBridgeExec({
+      type: 'SHOP_BUY',
+      kind: catalogEntry.kind,
+      id: catalogEntry.serverId,
+      qty: order.quantity
+    });
 
-  // Ensure "Comprar" tab
-  const buyTab = findClickableByText([/^Comprar$/i]);
-  if (buyTab) {
-    buyTab.click();
-    await sleep(900);
-  }
-
-  // Click category tab (Poções / Revives / Pokebolas)
-  const catRegex =
-    order.category === 'potion'
-      ? /Po[çc][õo]es/i
-      : order.category === 'revive'
-        ? /Revives?/i
-        : /Pok[ée]?bolas/i;
-  const catBtn = findClickableByText([catRegex]);
-  if (catBtn) {
-    catBtn.click();
-    await sleep(900);
-  }
-
-  // Locate item card containing exact item name
-  const nameRegex = new RegExp(`^${order.name.replace(/\s+/g, '\\s+')}$|\\b${order.name.replace(/\s+/g, '\\s+')}\\b`, 'i');
-  const allBlocks = Array.from(document.querySelectorAll<HTMLElement>('div, section, article, li'));
-  let targetCard: HTMLElement | null = null;
-  for (const el of allBlocks) {
-    if (el.offsetParent === null) continue;
-    const txt = (el.innerText || '').trim();
-    if (txt.length > 400) continue;
-    if (nameRegex.test(txt) && el.querySelector('button')) {
-      targetCard = el;
-      break;
+    if (res.ok) {
+      const actualSpent =
+        typeof res.goldBefore === 'number' &&
+        typeof res.goldAfter === 'number' &&
+        res.goldBefore >= res.goldAfter
+          ? res.goldBefore - res.goldAfter
+          : order.totalCost;
+      const stockSuffix =
+        typeof res.qtyBefore === 'number' && typeof res.qtyAfter === 'number'
+          ? ` (estoque ${res.qtyBefore} → ${res.qtyAfter})`
+          : '';
+      logAuto(
+        'action',
+        `[Script WS] Comprado: ${order.quantity}× ${order.name} (-${actualSpent.toLocaleString('pt-BR')} Coins)${stockSuffix}.`
+      );
+      await sleep(WS_ACTION_DELAY_MS);
+      return actualSpent;
     }
-  }
 
-  if (!targetCard) {
-    logAuto('warn', `Item "${order.name}" não localizado no Market NPC.`);
+    logAuto(
+      'error',
+      `[Script WS] Servidor recusou compra de ${order.quantity}× ${order.name}: ${res.error ?? 'erro desconhecido'}.`
+    );
+    await sleep(WS_ACTION_DELAY_MS);
     return 0;
   }
 
-  const qtyInput = targetCard.querySelector<HTMLInputElement>('input[type="number"], input[type="text"]');
-  if (qtyInput) {
-    setNativeInputValue(qtyInput, String(order.quantity));
-    await sleep(500);
+  // Fallback path: real PokeIdle Market DOM selectors (.mk-cat / .mk-card / .mk-pal-comprar)
+  logAuto(
+    'info',
+    `[DOM fallback] Comprando ${order.quantity}× ${order.name} (WS ${wsConnected ? 'sem catálogo' : 'desconectado'} — recarregue a aba para modo Script WS).`
+  );
+
+  const marketBtn = findClickableByText([/^Market$/i, /Mercado\s*NPC/i]);
+  if (marketBtn) {
+    marketBtn.click();
+    await sleep(DOM_ACTION_DELAY_MS);
   }
 
-  const buyBtn = findClickableByText([/^Comprar/i], targetCard);
-  if (!buyBtn) {
-    logAuto('warn', `Botão Comprar não encontrado no card de ${order.name}.`);
+  const buyTab = findClickableByText([/^Comprar$/i]);
+  if (buyTab) {
+    buyTab.click();
+    await sleep(700);
+  }
+
+  const catRegex =
+    order.category === 'potion'
+      ? /Po[çc][õo]es|Potions/i
+      : order.category === 'revive'
+        ? /Revives?/i
+        : /Pok[ée]?bolas|Pok[ée]?\s*Balls/i;
+  const catBtn =
+    Array.from(document.querySelectorAll<HTMLElement>('.mk-cat')).find((el) =>
+      catRegex.test(el.innerText || '')
+    ) ?? findClickableByText([catRegex]);
+  if (catBtn) {
+    catBtn.click();
+    await sleep(800);
+  }
+
+  const escapedName = order.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
+  const nameRegex = new RegExp(`\\b${escapedName}\\b`, 'i');
+  const cards = Array.from(document.querySelectorAll<HTMLElement>('.mk-card'));
+  const targetCard = cards.find((card) => {
+    const title = card.querySelector('.mk-nome')?.textContent || card.innerText || '';
+    return nameRegex.test(title);
+  });
+
+  if (!targetCard) {
+    logAuto('warn', `[DOM] Card "${order.name}" não localizado no Market NPC.`);
+    return 0;
+  }
+
+  const qtyInput = targetCard.querySelector<HTMLInputElement>('input');
+  if (qtyInput) {
+    setNativeInputValue(qtyInput, String(order.quantity));
+    await sleep(400);
+  }
+
+  const buyBtn =
+    targetCard.querySelector<HTMLButtonElement>('.mk-pal-comprar, .mk-acao') ??
+    (findClickableByText([/Comprar/i], targetCard) as HTMLButtonElement | null);
+  if (!buyBtn || buyBtn.disabled) {
+    logAuto('warn', `[DOM] Botão Comprar indisponível para ${order.name}.`);
     return 0;
   }
 
   buyBtn.click();
   logAuto(
     'action',
-    `Compra disparada: ${order.quantity}× ${order.name} (~${order.totalCost.toLocaleString('pt-BR')} Coins).`
+    `[DOM] Compra enviada: ${order.quantity}× ${order.name} (~${order.totalCost.toLocaleString('pt-BR')} Coins).`
   );
-  await sleep(ACTION_DELAY_MS);
+  await sleep(DOM_ACTION_DELAY_MS);
   return order.totalCost;
 }
 
-async function runReturnToHuntStep(huntName: string): Promise<boolean> {
-  // Close any open modal before opening Map
+async function runReturnToHuntStep(
+  step: Extract<RecoveryStep, { type: 'RETURN_TO_HUNT' }>
+): Promise<boolean> {
+  if (isInvalidHuntLabel(step.huntName) && !step.huntSlug) {
+    logAuto('warn', `Hunt inválida ignorada: "${step.huntName}".`);
+    return false;
+  }
+
+  // Primary path: resolve exact server slug and send { t: 'hunt.select', slug }
+  const resolved =
+    (step.huntSlug ? serverCatalog.huntsBySlug[step.huntSlug] : null) ??
+    resolveHuntSlug(step.huntName, serverCatalog.hunts);
+  const targetSlug = step.huntSlug || resolved?.slug || null;
+  const displayName = resolved?.nome || step.huntName;
+
+  if (wsConnected && targetSlug) {
+    const res = await sendWsBridgeExec({ type: 'HUNT_SELECT', slug: targetSlug });
+    if (res.ok) {
+      logAuto(
+        'action',
+        res.alreadyThere
+          ? `[Script WS] Já está na hunt ${displayName} (${targetSlug}).`
+          : `[Script WS] Retornou para a hunt ${displayName} (${targetSlug}).`
+      );
+      await sleep(WS_ACTION_DELAY_MS);
+      return true;
+    }
+    logAuto(
+      'error',
+      `[Script WS] Falha ao entrar na hunt ${displayName} (${targetSlug}): ${res.error ?? 'erro desconhecido'}.`
+    );
+    return false;
+  }
+
+  // Fallback path: DOM Map modal
   const closeBtn = findClickableByText([/^×$/, /^Fechar$/i]);
   if (closeBtn) {
     closeBtn.click();
-    await sleep(700);
+    await sleep(600);
   }
 
   const mapBtn = findClickableByText([/^Mapa$/i]);
   if (!mapBtn) {
-    logAuto('warn', 'Botão Mapa não encontrado para retornar à hunt.');
+    logAuto('warn', '[DOM] Botão Mapa não encontrado para retornar à hunt.');
     return false;
   }
   mapBtn.click();
-  await sleep(ACTION_DELAY_MS);
+  await sleep(DOM_ACTION_DELAY_MS);
 
-  // Prefer Lista mode if available for exact hunt text selection
   const listToggle = findClickableByText([/^Lista$/i]);
   if (listToggle) {
     listToggle.click();
@@ -154,28 +502,27 @@ async function runReturnToHuntStep(huntName: string): Promise<boolean> {
     'input[type="search"], input[placeholder*="Buscar" i], input[placeholder*="Procurar" i], input[placeholder*="área" i]'
   );
   if (searchInput) {
-    setNativeInputValue(searchInput, huntName);
+    setNativeInputValue(searchInput, displayName);
     await sleep(900);
   }
 
-  const escaped = huntName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const escaped = displayName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const huntTarget = findClickableByText([new RegExp(escaped, 'i')]);
   if (!huntTarget) {
-    logAuto('warn', `Hunt "${huntName}" não localizada no Mapa.`);
+    logAuto('warn', `[DOM] Hunt "${displayName}" não localizada no Mapa.`);
     return false;
   }
 
   huntTarget.click();
   await sleep(900);
 
-  // Mobile/list view confirmation button if present
   const confirmHuntBtn = findClickableByText([/Ca[çc]ar\s*aqui/i]);
   if (confirmHuntBtn) {
     confirmHuntBtn.click();
-    await sleep(900);
+    await sleep(800);
   }
 
-  logAuto('action', `Retornando para a hunt "${huntName}".`);
+  logAuto('action', `[DOM] Retornando para a hunt "${displayName}".`);
   return true;
 }
 
@@ -191,7 +538,7 @@ async function executeRecoverySteps(steps: RecoveryStep[]): Promise<void> {
       } else if (step.type === 'BUY_ITEM') {
         spentGold += await runBuyStep(step);
       } else if (step.type === 'RETURN_TO_HUNT') {
-        await runReturnToHuntStep(step.huntName);
+        await runReturnToHuntStep(step);
       }
     }
     ipcRenderer.send('game:automation-done', { ok: true, spentGold });
@@ -279,32 +626,6 @@ function scanForPokemonModal(): void {
   }
 }
 
-function scanTelemetry(): void {
-  if (!document.body) return;
-  try {
-    const raw = (document.body.innerText || '').slice(0, 24_000);
-    if (!raw) return;
-    const telemetry = parseGameHudText(raw);
-    const sig = JSON.stringify({
-      lvl: telemetry.trainerLevel,
-      gold: telemetry.currentGold,
-      inv: telemetry.inventory,
-      hunt: telemetry.huntName,
-      xp: telemetry.xpPerHour,
-      goldH: telemetry.goldPerHour,
-      day: telemetry.seasonalType,
-      center: telemetry.inPokemonCenter,
-      dc: telemetry.disconnected
-    });
-    if (sig !== lastTelemetrySignature) {
-      lastTelemetrySignature = sig;
-      ipcRenderer.send('game:telemetry', telemetry);
-    }
-  } catch {
-    // ignore
-  }
-}
-
 function schedulePokemonScan(delayMs = 350): void {
   if (scanTimer) clearTimeout(scanTimer);
   scanTimer = setTimeout(() => {
@@ -314,6 +635,7 @@ function schedulePokemonScan(delayMs = 350): void {
 }
 
 window.addEventListener('DOMContentLoaded', () => {
+  injectMainWorldWsBridge();
   if (!document.body) return;
 
   const observer = new MutationObserver(() => {
@@ -334,9 +656,12 @@ window.addEventListener('DOMContentLoaded', () => {
     true
   );
 
-  setInterval(scanTelemetry, 2500);
+  // Ask main-world bridge for current status in case welcome arrived early
+  window.postMessage({ __pokeidleBridge: 'to-page', type: 'ping-state' }, window.location.origin);
+
+  setInterval(emitMergedTelemetry, 2500);
   setTimeout(() => {
-    scanTelemetry();
+    emitMergedTelemetry();
     scanForPokemonModal();
   }, 1500);
 });
@@ -352,6 +677,12 @@ ipcRenderer.on('game:request-dom-snapshot', () => {
   const modalTexts = collectCandidateModalTexts().slice(0, 3).map((t) => t.slice(0, 500));
   ipcRenderer.send('game:dom-snapshot-reply', {
     url: window.location.href,
+    wsConnected,
+    catalogItemsMapped: Object.keys(serverCatalog.byNpcItemId).length,
+    catalogHuntsCount: serverCatalog.hunts.length,
+    wsGold: latestWsState?.gold ?? null,
+    wsHuntSlug: latestWsState?.huntSlug ?? null,
+    wsNoCentro: latestWsState?.noCentro ?? null,
     bodyPreview: bodyText,
     modalCount: modalTexts.length,
     modalPreviews: modalTexts

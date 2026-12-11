@@ -3,6 +3,7 @@ import {
   AccountAutomationRuntime,
   InventorySnapshot
 } from '../types';
+import { isInvalidHuntLabel } from './protocol-mapper';
 import { PlannedPurchaseOrder, planRestock } from './restock-planner';
 
 export const DEATH_WINDOW_MS = 5 * 60 * 1000;
@@ -11,7 +12,7 @@ export const RECOVERY_COOLDOWN_MS = 15 * 1000;
 export type RecoveryStep =
   | { type: 'HEAL_TEAM' }
   | { type: 'BUY_ITEM'; order: PlannedPurchaseOrder }
-  | { type: 'RETURN_TO_HUNT'; huntName: string };
+  | { type: 'RETURN_TO_HUNT'; huntName: string; huntSlug?: string | null };
 
 export interface RecoveryDecision {
   shouldRun: boolean;
@@ -32,12 +33,59 @@ export interface RecoveryDecision {
 export function createInitialAutomationRuntime(): AccountAutomationRuntime {
   return {
     phase: 'idle',
+    wsConnected: false,
     lastKnownHunt: null,
+    lastKnownHuntSlug: null,
+    availableHunts: [],
     goldSpentSession: 0,
     recoveriesCount: 0,
     recentDeathTimestamps: [],
     lastRunAt: 0,
     logs: []
+  };
+}
+
+export function buildBuyOnlyPlan(input: {
+  currentGold: number | null;
+  inventory: InventorySnapshot;
+  config: AccountAutomationConfig;
+}): {
+  steps: RecoveryStep[];
+  totalPlannedGold: number;
+  skippedReasons: string[];
+} {
+  if (input.currentGold === null) {
+    return {
+      steps: [],
+      totalPlannedGold: 0,
+      skippedReasons: [
+        'Gold atual ainda não detectado — aguarde a conexão do jogo ou recarregue a aba.'
+      ]
+    };
+  }
+
+  const plan = planRestock({
+    currentGold: input.currentGold,
+    inventory: input.inventory,
+    config: input.config
+  });
+
+  const steps: RecoveryStep[] = plan.orders.map((order) => ({
+    type: 'BUY_ITEM',
+    order
+  }));
+
+  const skippedReasons = [...plan.skippedReasons];
+  if (steps.length === 0 && skippedReasons.length === 0) {
+    skippedReasons.push(
+      'Nenhum item abaixo do estoque mínimo configurado (nada para comprar agora).'
+    );
+  }
+
+  return {
+    steps,
+    totalPlannedGold: plan.totalCost,
+    skippedReasons
   };
 }
 
@@ -111,7 +159,17 @@ export function evaluateRecoveryTrigger(input: {
     };
   }
 
-  const targetHunt = (config.pinnedHuntName || runtime.lastKnownHunt || '').trim();
+  const pinnedRaw = (config.pinnedHuntName || '').trim();
+  const pinnedValid = pinnedRaw && !isInvalidHuntLabel(pinnedRaw) ? pinnedRaw : '';
+  const detectedName =
+    runtime.lastKnownHunt && !isInvalidHuntLabel(runtime.lastKnownHunt)
+      ? runtime.lastKnownHunt.trim()
+      : '';
+  const detectedSlug = runtime.lastKnownHuntSlug?.trim() || null;
+
+  const targetHuntName = pinnedValid || detectedName || detectedSlug || '';
+  const targetHuntSlug = pinnedValid ? null : detectedSlug;
+
   const steps: RecoveryStep[] = [{ type: 'HEAL_TEAM' }];
 
   let totalPlannedGold = 0;
@@ -134,15 +192,21 @@ export function evaluateRecoveryTrigger(input: {
     }
   }
 
-  if (targetHunt) {
-    steps.push({ type: 'RETURN_TO_HUNT', huntName: targetHunt });
+  if (targetHuntName) {
+    steps.push({
+      type: 'RETURN_TO_HUNT',
+      huntName: targetHuntName,
+      huntSlug: targetHuntSlug
+    });
   } else {
-    skippedReasons.push('Nenhuma hunt registrada ainda (defina uma hunt fixa ou cace antes para gravar).');
+    skippedReasons.push(
+      'Nenhuma hunt válida registrada ainda (defina uma hunt fixa ou entre em uma hunt para gravar).'
+    );
   }
 
   return {
     shouldRun: true,
-    reason: targetHunt ? 'ready' : 'no_target_hunt',
+    reason: targetHuntName ? 'ready' : 'no_target_hunt',
     steps,
     recentDeaths: nextDeaths,
     totalPlannedGold,

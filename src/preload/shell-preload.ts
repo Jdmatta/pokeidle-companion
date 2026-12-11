@@ -11,6 +11,12 @@ import {
 export interface DomSnapshot {
   accountId: string;
   url: string;
+  wsConnected?: boolean;
+  catalogItemsMapped?: number;
+  catalogHuntsCount?: number;
+  wsGold?: number | null;
+  wsHuntSlug?: string | null;
+  wsNoCentro?: boolean | null;
   bodyPreview: string;
   modalCount: number;
   modalPreviews: string[];
@@ -30,6 +36,7 @@ export interface PokeIdleShellApi {
     patch: Partial<AccountAutomationConfig>
   ) => Promise<AppState>;
   triggerManualRecovery: (accountId: string) => Promise<AppState>;
+  triggerManualBuy: (accountId: string) => Promise<AppState>;
   resetDeathLoop: (accountId: string) => Promise<AppState>;
   inspectManualPokemon: (accountId: string, sheet: ParsedPokemonSheet) => Promise<AppState>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<AppState>;
@@ -55,6 +62,8 @@ const api: PokeIdleShellApi = {
     ipcRenderer.invoke('shell:update-automation', accountId, patch),
   triggerManualRecovery: (accountId) =>
     ipcRenderer.invoke('shell:trigger-manual-recovery', accountId),
+  triggerManualBuy: (accountId) =>
+    ipcRenderer.invoke('shell:trigger-manual-buy', accountId),
   resetDeathLoop: (accountId) => ipcRenderer.invoke('shell:reset-death-loop', accountId),
   inspectManualPokemon: (accountId, sheet) =>
     ipcRenderer.invoke('shell:inspect-manual-pokemon', accountId, sheet),

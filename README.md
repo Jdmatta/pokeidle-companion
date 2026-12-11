@@ -7,9 +7,10 @@ App desktop Windows **100% local** para jogar, estudar e escalar no **PokeIdle**
 - **Multi-contas isoladas (até 4):** sessões independentes (`persist:pokeidle-<id>`) em segundo plano sem congelamento, respeitando o teto de 4 contas do grupo de vínculo da Wiki.
 - **Proteção na bandeja (System Tray):** clicar no `X` minimiza para a bandeja por padrão para nunca fechar sua hunt sem querer (`Ctrl+Q` ou menu da bandeja para sair de verdade).
 - **Modo Claro & Modo Escuro/Noturno:** estética minimalista inspirada em galeria (`adamperlis.com`) + hardware Pokémon (`PokeOrb`), com alternância em 1 clique no topo (Sol/Lua) e barra nativa sincronizada no Windows.
-- **Automação de Recuperação & Reposição NPC (`Auto`):**
-  - Detecta queda no Centro Pokémon, cura o time na Enfermeira Joy, compra Poções, Revives e Pokébolas no Market NPC e volta automaticamente para a mesma hunt.
-  - **Proteção estrita de Gold:** respeita **Gold máximo para gastar por ciclo** (`maxGoldToSpend`) e **Gold mínimo para manter na bolsa** (`minGoldToKeep`), com simulador ao vivo e espaçamento seguro entre cliques (≥ 1,6s).
+- **Automação via Script WebSocket Direto (`Auto`):**
+  - Lê exatamente o estado do servidor (`gold`, `level`, `huntSlug`, estoque de poções/revives/bolas e lista completa de hunts) direto do WebSocket autenticado da sua sessão — sem precisar abrir janelas nem depender de cliques frágeis.
+  - Ao morrer na hunt, envia `centro.curar` (Enfermeira Joy) → `shop.buy` (Market NPC) → `hunt.select` (slug exato da hunt onde você estava), com botão extra **"Comprar itens agora (Script)"** para repor estoque sem sair da hunt.
+  - **Proteção estrita de Gold:** respeita **Gold máximo para gastar por ciclo** (`maxGoldToSpend`) e **Gold mínimo para manter na bolsa** (`minGoldToKeep`), com simulador ao vivo e espaçamento seguro entre comandos (≥ 1,35s).
   - **Anti-loop de morte:** pausa a automação se morrer mais de X vezes em 5 minutos para evitar perda em cascata de 10% de XP.
 - **Coach Ao Vivo & Estudos Pokémon (`Coach` → `Ao vivo` | `Estudos`):**
   - Ação principal em tempo real + próximo marco cúbico de região + 2 dicas concisas.
@@ -43,4 +44,4 @@ npx electron . --smoke-test
 npm run dist
 ```
 
-O executável portátil será gerado em `release/PokeIdle-Companion-1.0.0-portable.exe`. Cada pessoa roda localmente no próprio PC sem servidor central nem compartilhamento de sessão ou credenciais.
+O executável portátil será gerado em `release/PokeIdle-Companion-1.0.1-portable.exe`. Cada pessoa roda localmente no próprio PC sem servidor central nem compartilhamento de sessão ou credenciais.

@@ -15,6 +15,7 @@ describe('Death Auto-Recovery State Machine', () => {
 
     const runtime = createInitialAutomationRuntime();
     runtime.lastKnownHunt = 'Rota 2 (Caterpie)';
+    runtime.lastKnownHuntSlug = 'caterpie';
 
     const decision = evaluateRecoveryTrigger({
       now: 100_000,
@@ -31,7 +32,8 @@ describe('Death Auto-Recovery State Machine', () => {
     expect(decision.steps.some((s) => s.type === 'BUY_ITEM')).toBe(true);
     expect(decision.steps[decision.steps.length - 1]).toEqual({
       type: 'RETURN_TO_HUNT',
-      huntName: 'Rota 2 (Caterpie)'
+      huntName: 'Rota 2 (Caterpie)',
+      huntSlug: 'caterpie'
     });
     expect(decision.totalPlannedGold).toBeLessThanOrEqual(20000);
   });

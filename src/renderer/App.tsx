@@ -31,6 +31,7 @@ const FALLBACK_STATE: AppState = {
         currentGold: null,
         inventory: {},
         huntName: null,
+        huntSlug: null,
         huntLevel: null,
         xpPerHour: null,
         goldPerHour: null,
@@ -222,6 +223,11 @@ export default function App() {
             onTriggerManualRecovery={() => {
               if (bridge) {
                 void bridge.triggerManualRecovery(activeAccount.config.id).then(setState);
+              }
+            }}
+            onTriggerManualBuy={() => {
+              if (bridge) {
+                void bridge.triggerManualBuy(activeAccount.config.id).then(setState);
               }
             }}
             onResetDeathLoop={() => {

@@ -139,9 +139,18 @@ export interface AutomationLogEntry {
   message: string;
 }
 
+export interface HuntCatalogEntry {
+  slug: string;
+  nome: string;
+  nivel: number;
+}
+
 export interface AccountAutomationRuntime {
   phase: 'idle' | 'healing' | 'buying' | 'returning' | 'paused_loop';
+  wsConnected: boolean;
   lastKnownHunt: string | null;
+  lastKnownHuntSlug: string | null;
+  availableHunts: HuntCatalogEntry[];
   goldSpentSession: number;
   recoveriesCount: number;
   recentDeathTimestamps: number[];
@@ -156,6 +165,7 @@ export interface AccountTelemetry {
   currentGold: number | null;
   inventory: InventorySnapshot;
   huntName: string | null;
+  huntSlug: string | null;
   huntLevel: number | null;
   xpPerHour: number | null;
   goldPerHour: number | null;

@@ -1,7 +1,8 @@
+import { isInvalidHuntLabel, stripHuntLabelSuffix } from '../automation/protocol-mapper';
 import { AccountTelemetry, InventorySnapshot, NpcItemId } from '../types';
 import { findSeasonalTypeByDayName } from '../wiki/types';
 
-function parseCompactNumber(raw: string): number | null {
+export function parseCompactNumber(raw: string): number | null {
   const cleaned = raw.trim().toUpperCase();
   const suffixMatch = cleaned.match(/^([\d.,]+)\s*([KMBT])?$/);
   if (!suffixMatch) return null;
@@ -39,7 +40,7 @@ const INVENTORY_PATTERNS: ReadonlyArray<[NpcItemId, RegExp]> = [
   ['golden_potion', /Golden\s*Potion[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
   ['max_revive', /Max\s*Revive[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
   ['revive', /(?<!Max\s)Revive[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
-  ['poke_ball', /Poke\s*Ball[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
+  ['poke_ball', /Pok[ée]\s*Ball[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
   ['great_ball', /Great\s*Ball[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
   ['super_ball', /Super\s*Ball[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i],
   ['ultra_ball', /Ultra\s*Ball[^\d\n]{0,12}[×x]?\s*([\d.,]+)/i]
@@ -57,7 +58,7 @@ export function parseGameHudText(rawText: string): Partial<AccountTelemetry> {
   }
 
   out.inPokemonCenter =
-    /Enfermeira Joy|Curar equipe|Centro Pok[ée]mon/i.test(text) &&
+    /Enfermeira Joy|Curar equipe|Centro de Cerulean|Centro Pok[ée]mon/i.test(text) &&
     !/Ir para o Centro Pok[ée]mon/i.test(text);
 
   const lvlMatch =
@@ -96,13 +97,17 @@ export function parseGameHudText(rawText: string): Partial<AccountTelemetry> {
     out.inventory = inv;
   }
 
+  // Only match explicit "Hunt: <name>" headers, never "Voltar à hunt ao morrer/reset"
   const huntMatch = text.match(
-    /Hunt\s*[:\-]?\s*([^\n\r(]+?)(?:\s*\((?:Nv|Lv)\.?\s*([\d.]+)\))?(?:\r?\n|$)/i
+    /(?:^|\n)\s*Hunt\s*[:\-]\s*([^\n\r(]+?)(?:\s*\((?:Nv|Lv)\.?\s*([\d.]+)\))?(?:\r?\n|$)/i
   );
   if (huntMatch) {
-    out.huntName = huntMatch[1].trim();
-    if (huntMatch[2]) {
-      out.huntLevel = parseCompactNumber(huntMatch[2]);
+    const candidate = stripHuntLabelSuffix(huntMatch[1].trim());
+    if (!isInvalidHuntLabel(candidate)) {
+      out.huntName = candidate;
+      if (huntMatch[2]) {
+        out.huntLevel = parseCompactNumber(huntMatch[2]);
+      }
     }
   }
 

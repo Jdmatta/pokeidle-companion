@@ -108,5 +108,14 @@ describe('Atomic Local Store', () => {
     expect(auto.maxDeathsIn5Min).toBe(20);
     expect(auto.items.find((i) => i.itemId === 'great_potion')?.targetStock).toBe(9999);
     expect(auto.items.find((i) => i.itemId === 'revive')?.targetStock).toBe(8);
+
+    // Invalid pinnedHuntName like "ao morrer/reset" must be wiped automatically
+    store.updateAccount(accId, {
+      automation: {
+        ...reloaded.accounts[0].automation,
+        pinnedHuntName: 'ao morrer/reset'
+      }
+    });
+    expect(store.getConfig().accounts[0].automation.pinnedHuntName).toBe('');
   });
 });

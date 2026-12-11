@@ -7,9 +7,11 @@ import {
 } from 'electron';
 import path from 'node:path';
 import {
+  buildBuyOnlyPlan,
   createInitialAutomationRuntime,
   evaluateRecoveryTrigger
 } from '../core/automation/recovery-machine';
+import { isInvalidHuntLabel } from '../core/automation/protocol-mapper';
 import {
   AccountAutomationConfig,
   AccountConfig,
@@ -18,6 +20,7 @@ import {
   AppSettings,
   AppState,
   AutomationLogEntry,
+  HuntCatalogEntry,
   ParsedPokemonSheet,
   ShellLayout,
   ThemeMode
@@ -64,6 +67,7 @@ function emptyTelemetry(): AccountTelemetry {
     currentGold: null,
     inventory: {},
     huntName: null,
+    huntSlug: null,
     huntLevel: null,
     xpPerHour: null,
     goldPerHour: null,
@@ -419,6 +423,43 @@ export class WindowManager {
     this.broadcastState();
   }
 
+  private maybeRunManualBuy(accountId: string): void {
+    const rt = this.runtimeMap.get(accountId);
+    const view = this.views.get(accountId);
+    if (!rt || !view) return;
+
+    if (rt.automationRuntime.phase !== 'idle') {
+      pushLog(rt, 'warn', 'Já existe uma automação em execução nesta conta.');
+      this.broadcastState();
+      return;
+    }
+
+    const plan = buildBuyOnlyPlan({
+      currentGold: rt.telemetry.currentGold,
+      inventory: rt.telemetry.inventory,
+      config: rt.config.automation
+    });
+
+    for (const note of plan.skippedReasons) {
+      pushLog(rt, 'info', note);
+    }
+
+    if (plan.steps.length === 0) {
+      this.broadcastState();
+      return;
+    }
+
+    rt.automationRuntime.phase = 'buying';
+    pushLog(
+      rt,
+      'action',
+      `Compra manual iniciada (${plan.steps.length} item${plan.steps.length > 1 ? 's' : ''}, orçamento previsto: ${plan.totalPlannedGold.toLocaleString('pt-BR')} Coins).`
+    );
+
+    view.webContents.send('game:execute-recovery-plan', plan.steps);
+    this.broadcastState();
+  }
+
   public registerIpcHandlers(onQuitRequested: () => void): void {
     ipcMain.on('game:pokemon-inspected', (event, payload: { sheet: ParsedPokemonSheet }) => {
       const accountId = this.findAccountIdByWebContentsId(event.sender.id);
@@ -466,8 +507,13 @@ export class WindowManager {
         updatedAt: Date.now()
       };
 
-      if (partial.huntName && !partial.inPokemonCenter) {
-        rt.automationRuntime.lastKnownHunt = partial.huntName;
+      if (!partial.inPokemonCenter) {
+        if (partial.huntSlug && typeof partial.huntSlug === 'string' && partial.huntSlug.trim()) {
+          rt.automationRuntime.lastKnownHuntSlug = partial.huntSlug.trim();
+        }
+        if (partial.huntName && !isInvalidHuntLabel(partial.huntName)) {
+          rt.automationRuntime.lastKnownHunt = partial.huntName.trim();
+        }
       }
 
       if (partial.trainerLevel && partial.trainerLevel !== rt.config.manualLevel) {
@@ -509,6 +555,26 @@ export class WindowManager {
         this.maybeRunRecovery(accountId, false);
       }
 
+      this.broadcastState();
+    });
+
+    ipcMain.on('game:ws-status', (event, payload: { connected?: boolean }) => {
+      const accountId = this.findAccountIdByWebContentsId(event.sender.id);
+      if (!accountId) return;
+      const rt = this.runtimeMap.get(accountId);
+      if (!rt) return;
+      rt.automationRuntime.wsConnected = Boolean(payload?.connected);
+      this.broadcastState();
+    });
+
+    ipcMain.on('game:hunts-catalog', (event, payload: { hunts?: HuntCatalogEntry[] }) => {
+      const accountId = this.findAccountIdByWebContentsId(event.sender.id);
+      if (!accountId || !Array.isArray(payload?.hunts)) return;
+      const rt = this.runtimeMap.get(accountId);
+      if (!rt) return;
+      rt.automationRuntime.availableHunts = payload.hunts
+        .filter((h) => h && typeof h.slug === 'string' && typeof h.nome === 'string')
+        .slice(0, 600);
       this.broadcastState();
     });
 
@@ -657,6 +723,12 @@ export class WindowManager {
     ipcMain.handle('shell:trigger-manual-recovery', (e, accountId: string) => {
       assertShellSender(e);
       this.maybeRunRecovery(accountId, true);
+      return this.getAppState();
+    });
+
+    ipcMain.handle('shell:trigger-manual-buy', (e, accountId: string) => {
+      assertShellSender(e);
+      this.maybeRunManualBuy(accountId);
       return this.getAppState();
     });
 

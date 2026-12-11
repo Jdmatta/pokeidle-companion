@@ -41,6 +41,7 @@ interface CoachDrawerProps {
   onUpdateAccount: (patch: Partial<AccountConfig>) => void;
   onUpdateAutomation: (patch: Partial<AccountAutomationConfig>) => void;
   onTriggerManualRecovery: () => void;
+  onTriggerManualBuy: () => void;
   onResetDeathLoop: () => void;
   onInspectManualPokemon: (sheet: ParsedPokemonSheet) => void;
   onCopyText: (text: string) => void;
@@ -60,6 +61,7 @@ export function CoachDrawer({
   onUpdateAccount,
   onUpdateAutomation,
   onTriggerManualRecovery,
+  onTriggerManualBuy,
   onResetDeathLoop,
   onInspectManualPokemon,
   onCopyText
@@ -674,6 +676,7 @@ export function CoachDrawer({
             account={account}
             onUpdateAutomation={onUpdateAutomation}
             onTriggerManual={onTriggerManualRecovery}
+            onTriggerManualBuy={onTriggerManualBuy}
             onResetDeathLoop={onResetDeathLoop}
           />
         )}

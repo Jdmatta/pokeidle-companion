@@ -1,9 +1,11 @@
 import {
   AlertCircle,
   Play,
+  Radio,
   RotateCcw,
   ShieldCheck,
-  ShoppingBag
+  ShoppingBag,
+  X
 } from 'lucide-react';
 import { useState } from 'react';
 import {
@@ -21,6 +23,7 @@ interface AutoTabProps {
   account: AccountRuntimeState;
   onUpdateAutomation: (patch: Partial<AccountAutomationConfig>) => void;
   onTriggerManual: () => void;
+  onTriggerManualBuy: () => void;
   onResetDeathLoop: () => void;
 }
 
@@ -59,6 +62,7 @@ export function AutoTab({
   account,
   onUpdateAutomation,
   onTriggerManual,
+  onTriggerManualBuy,
   onResetDeathLoop
 }: AutoTabProps) {
   const [itemCategory, setItemCategory] = useState<NpcItemCategory>('potion');
@@ -85,6 +89,30 @@ export function AutoTab({
 
   return (
     <div className="space-y-4 text-xs">
+      {/* Live Script Engine Status Pill */}
+      <div className="flex items-center justify-between gap-2 px-1">
+        <span
+          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-medium"
+          style={
+            rt.wsConnected
+              ? { backgroundColor: 'var(--color-sage-soft)', color: 'var(--color-sage-ink)' }
+              : { backgroundColor: 'var(--color-sun-soft)', color: 'var(--color-sun-ink)' }
+          }
+        >
+          <Radio className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span>
+            {rt.wsConnected
+              ? 'Script WS direto ativo'
+              : 'Aguardando WS (recarregue a aba do jogo)'}
+          </span>
+        </span>
+        {rt.availableHunts.length > 0 && (
+          <span className="font-mono-num text-[10px] text-subtle">
+            {rt.availableHunts.length} hunts
+          </span>
+        )}
+      </div>
+
       {/* Death-loop paused banner */}
       {rt.phase === 'paused_loop' && (
         <div
@@ -121,7 +149,7 @@ export function AutoTab({
             <div>
               <div className="font-medium text-ink">Recuperar ao morrer na hunt</div>
               <div className="text-[11px] text-muted">
-                Cura na Enfermeira Joy e volta para a mesma hunt.
+                Cura na Enfermeira Joy e volta para a mesma hunt via Script.
               </div>
             </div>
             <MiniSwitch
@@ -135,7 +163,7 @@ export function AutoTab({
             <div>
               <div className="font-medium text-ink">Comprar itens no Market NPC</div>
               <div className="text-[11px] text-muted">
-                Repõe poções, revives e bolas antes de voltar à hunt.
+                Compra direto via Script (sem abrir janelas) antes de voltar.
               </div>
             </div>
             <MiniSwitch
@@ -146,23 +174,50 @@ export function AutoTab({
           </div>
 
           <div className="py-2.5 space-y-1.5">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <label htmlFor="auto-hunt-input" className="text-[11px] text-subtle">
                 Hunt para retorno
               </label>
               {rt.lastKnownHunt && (
-                <span className="text-[10px] text-muted truncate max-w-[160px]">
-                  Detectada: {rt.lastKnownHunt}
+                <span className="text-[10px] text-muted truncate max-w-[180px]" title={rt.lastKnownHuntSlug ?? rt.lastKnownHunt}>
+                  Detectada: <strong className="text-ink font-medium">{rt.lastKnownHunt}</strong>
                 </span>
               )}
             </div>
-            <input
-              id="auto-hunt-input"
-              placeholder={rt.lastKnownHunt || 'Automática (ou digite o nome da hunt)'}
-              value={cfg.pinnedHuntName}
-              onChange={(e) => onUpdateAutomation({ pinnedHuntName: e.target.value })}
-              className="w-full rounded-xl bg-wash border border-soft px-3 py-1.5 text-xs text-ink"
-            />
+            <div className="relative flex items-center">
+              <input
+                id="auto-hunt-input"
+                list="auto-hunts-list"
+                placeholder={
+                  rt.lastKnownHunt
+                    ? `Automática (${rt.lastKnownHunt})`
+                    : 'Automática (ou escolha/digite uma hunt)'
+                }
+                value={cfg.pinnedHuntName}
+                onChange={(e) => onUpdateAutomation({ pinnedHuntName: e.target.value })}
+                className="w-full rounded-xl bg-wash border border-soft pl-3 pr-8 py-1.5 text-xs text-ink"
+              />
+              {cfg.pinnedHuntName && (
+                <button
+                  type="button"
+                  onClick={() => onUpdateAutomation({ pinnedHuntName: '' })}
+                  aria-label="Limpar hunt fixa e usar detecção automática"
+                  title="Voltar para detecção automática"
+                  className="absolute right-2 text-subtle hover:text-ink cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            {rt.availableHunts.length > 0 && (
+              <datalist id="auto-hunts-list">
+                {rt.availableHunts.map((h) => (
+                  <option key={h.slug} value={h.nome}>
+                    {`Nv ${h.nivel} (${h.slug})`}
+                  </option>
+                ))}
+              </datalist>
+            )}
           </div>
         </div>
       </section>
@@ -174,10 +229,10 @@ export function AutoTab({
             <ShieldCheck className="w-3.5 h-3.5 text-emerald-500" aria-hidden="true" />
             Proteção de Gold
           </span>
-          <span className="font-mono-num text-[11px] text-muted">
+          <span className="font-mono-num text-[11px] text-ink font-medium">
             {account.telemetry.currentGold !== null
-              ? `Bolsa: ${account.telemetry.currentGold.toLocaleString('pt-BR')}`
-              : 'Gold via HUD'}
+              ? `Bolsa: ${account.telemetry.currentGold.toLocaleString('pt-BR')}g`
+              : 'Lendo bolsa...'}
           </span>
         </div>
 
@@ -287,7 +342,7 @@ export function AutoTab({
                     </div>
                     <div className="text-[10px] text-muted">
                       {item.effect}
-                      {invQty !== undefined ? ` · Mochila: ${invQty}` : ''}
+                      {invQty !== undefined ? ` · Mochila: ${invQty.toLocaleString('pt-BR')}` : ''}
                     </div>
                   </div>
                   <MiniSwitch
@@ -339,7 +394,7 @@ export function AutoTab({
         </div>
       </section>
 
-      {/* Dry-run Budget Preview + Manual Trigger */}
+      {/* Dry-run Budget Preview + Manual Triggers */}
       <section className="mat-card p-3.5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <span className="font-medium text-ink">Simulação do ciclo</span>
@@ -392,32 +447,60 @@ export function AutoTab({
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onTriggerManual}
-          disabled={rt.phase !== 'idle'}
-          className="w-full h-9 rounded-full btn-cta text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-        >
-          <Play className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>
-            {rt.phase === 'idle' ? 'Executar cura + compra + volta agora' : 'Executando ciclo...'}
-          </span>
-        </button>
+        <div className="space-y-1.5">
+          <button
+            type="button"
+            onClick={onTriggerManualBuy}
+            disabled={rt.phase !== 'idle'}
+            className="w-full h-9 rounded-full btn-cta text-xs font-medium flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <ShoppingBag className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>
+              {rt.phase === 'buying' ? 'Comprando via Script...' : 'Comprar itens agora (Script)'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onTriggerManual}
+            disabled={rt.phase !== 'idle'}
+            className="w-full h-8 rounded-full bg-surface hover-chip border border-soft text-[11px] font-medium text-ink flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+          >
+            <Play className="w-3 h-3" aria-hidden="true" />
+            <span>
+              {rt.phase === 'idle'
+                ? 'Executar cura + compra + volta agora'
+                : 'Executando ciclo...'}
+            </span>
+          </button>
+        </div>
       </section>
 
       {/* Live Automation Log */}
       {rt.logs.length > 0 && (
         <section className="space-y-1.5">
           <div className="flex items-center justify-between text-[11px] text-subtle px-1">
-            <span>Log recente ({rt.recoveriesCount} recuperações)</span>
+            <span>Log recente ({rt.recoveriesCount} ciclos)</span>
             <span className="font-mono-num">
               Gasto: {rt.goldSpentSession.toLocaleString('pt-BR')}g
             </span>
           </div>
-          <div className="rounded-2xl bg-wash border border-rule divide-y divide-[var(--color-rule)] max-h-40 overflow-y-auto">
-            {rt.logs.slice(0, 8).map((entry) => (
+          <div className="rounded-2xl bg-wash border border-rule divide-y divide-[var(--color-rule)] max-h-44 overflow-y-auto">
+            {rt.logs.slice(0, 10).map((entry) => (
               <div key={entry.id} className="px-3 py-2 text-[11px] flex items-start justify-between gap-2">
-                <span className="text-muted leading-snug">{entry.message}</span>
+                <span
+                  className="leading-snug"
+                  style={{
+                    color:
+                      entry.level === 'error'
+                        ? 'var(--color-poke)'
+                        : entry.level === 'action'
+                          ? 'var(--color-ink)'
+                          : 'var(--color-muted)'
+                  }}
+                >
+                  {entry.message}
+                </span>
                 <span className="font-mono-num text-[10px] text-subtle shrink-0">
                   {new Date(entry.timestamp).toLocaleTimeString('pt-BR', {
                     hour: '2-digit',
