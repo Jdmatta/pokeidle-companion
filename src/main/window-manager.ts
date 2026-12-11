@@ -17,8 +17,8 @@ import {
 } from '../core/types';
 import { AppStore } from './store';
 
-export const TOP_BAR_HEIGHT = 44;
-export const DRAWER_WIDTH = 352;
+export const TOP_BAR_HEIGHT = 48;
+export const DRAWER_WIDTH = 364;
 
 const ALLOWED_ORIGINS = new Set([
   'pokeidle.io',
@@ -120,14 +120,14 @@ export class WindowManager {
       minWidth: 1040,
       minHeight: 680,
       show: !hidden,
-      backgroundColor: '#090914',
+      backgroundColor: '#ffffff',
       icon: this.options.iconPath,
       title: 'PokeIdle Companion',
       autoHideMenuBar: true,
       titleBarStyle: 'hidden',
       titleBarOverlay: {
-        color: '#0c0c1a',
-        symbolColor: '#94a3b8',
+        color: '#ffffff',
+        symbolColor: '#161615',
         height: TOP_BAR_HEIGHT
       },
       webPreferences: {

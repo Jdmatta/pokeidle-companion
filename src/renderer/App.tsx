@@ -1,4 +1,3 @@
-import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   AccountConfig,
@@ -9,6 +8,7 @@ import {
 } from '../core/types';
 import { CoachDrawer } from './components/CoachDrawer';
 import { DashboardView } from './components/DashboardView';
+import { PokeOrb } from './components/PokeOrb';
 import { SettingsModal } from './components/SettingsModal';
 import { TopBar } from './components/TopBar';
 
@@ -122,7 +122,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#090914] text-slate-100 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-white text-[#161615] overflow-hidden">
       <TopBar
         accounts={state.accounts}
         layout={state.layout}
@@ -144,7 +144,7 @@ export default function App() {
       {errorBanner && (
         <div
           role="alert"
-          className="bg-rose-600/95 text-white text-xs px-4 py-1.5 text-center font-semibold"
+          className="bg-[#fef1ee] border-b border-[#e3350d]/20 text-[#991b1b] text-xs px-4 py-1.5 text-center font-medium"
         >
           {errorBanner}
         </div>
@@ -169,8 +169,8 @@ export default function App() {
               onCopySummary={handleCopyText}
             />
           ) : (
-            <div className="h-full w-full bg-hud-grid flex flex-col items-center justify-center gap-2 text-xs text-slate-400">
-              <Loader2 className="w-5 h-5 text-violet-400 animate-spin" aria-hidden="true" />
+            <div className="h-full w-full bg-[#f5f5f2] flex flex-col items-center justify-center gap-3 text-xs text-[#666660]">
+              <PokeOrb size="lg" tone="live" />
               <span>Conectando {activeAccount?.config.name} ao PokeIdle...</span>
             </div>
           )}

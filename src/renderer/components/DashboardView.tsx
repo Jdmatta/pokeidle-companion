@@ -1,23 +1,19 @@
 import {
-  AlertTriangle,
+  AlertCircle,
   ArrowUpRight,
   Check,
-  Clock,
-  Coins,
   Copy,
   Crown,
   Plus,
   RefreshCw,
-  ShieldCheck,
   Sparkles,
-  Trash2,
-  TrendingUp,
-  Users
+  Trash2
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AccountConfig, AccountRuntimeState, MAX_ACCOUNTS } from '../../core/types';
 import { formatCountdown, getUpcomingResets } from '../../core/wiki/timers';
 import { getNextRegionMilestone } from '../../core/wiki/xp';
+import { PokeOrb } from './PokeOrb';
 
 interface DashboardViewProps {
   accounts: AccountRuntimeState[];
@@ -76,35 +72,37 @@ export function DashboardView({
   };
 
   return (
-    <div className="h-full overflow-y-auto bg-hud-grid p-6">
-      <div className="max-w-5xl mx-auto space-y-6">
-        {/* Header Bar */}
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2.5">
-              <h1 className="font-display text-2xl font-bold tracking-tight text-white">
-                CENTRAL MULTI-CONTAS
+    <div className="h-full overflow-y-auto bg-white px-7 py-8">
+      <div className="max-w-5xl mx-auto space-y-8">
+        {/* Editorial Hero Header — 4-corner breathing rhythm inspired by adamperlis.com */}
+        <section className="flex flex-wrap items-end justify-between gap-6 pb-6 border-b border-[#ebebe7]">
+          <div className="flex items-start gap-4">
+            <PokeOrb
+              size="lg"
+              tone={alertAccounts.length > 0 ? 'warn' : huntingCount > 0 ? 'live' : 'neutral'}
+              className="mt-0.5"
+            />
+            <div className="space-y-1">
+              <h1 className="text-[22px] font-medium tracking-[-0.02em] text-[#161615] leading-tight">
+                Suas contas no PokeIdle
               </h1>
-              <span className="font-mono-num text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-violet-500/15 text-violet-200 border border-violet-400/30">
-                {accounts.length} / {MAX_ACCOUNTS} slots
-              </span>
+              <p className="text-[13px] text-[#666660] max-w-md leading-relaxed">
+                Sessões isoladas rodando em segundo plano sem congelamento. Fechar no X envia para a
+                bandeja automaticamente.
+              </p>
             </div>
-            <p className="text-xs text-slate-400">
-              Sessões isoladas em segundo plano sem congelamento · limite de 4 contas do grupo de
-              vínculo da Wiki.
-            </p>
           </div>
 
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleCopyDiscord}
-              className="h-9 flex items-center gap-2 px-3.5 rounded-lg bg-[#16162c] hover:bg-[#1e1d38] border border-white/[0.1] text-xs font-semibold text-slate-200 transition-colors duration-150 cursor-pointer"
+              className="h-9 flex items-center gap-1.5 px-3.5 rounded-full bg-[#f5f5f2] hover:bg-[#efefeb] border border-black/[0.06] text-xs font-medium text-[#161615] transition-colors cursor-pointer"
             >
               {copied ? (
-                <Check className="w-3.5 h-3.5 text-emerald-400" strokeWidth={2} aria-hidden="true" />
+                <Check className="w-3.5 h-3.5 text-emerald-600" strokeWidth={2} aria-hidden="true" />
               ) : (
-                <Copy className="w-3.5 h-3.5 text-slate-400" strokeWidth={1.75} aria-hidden="true" />
+                <Copy className="w-3.5 h-3.5 text-[#666660]" strokeWidth={1.75} aria-hidden="true" />
               )}
               <span>{copied ? 'Copiado p/ Discord' : 'Copiar resumo'}</span>
             </button>
@@ -113,67 +111,47 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={onAddAccount}
-                className="h-9 flex items-center gap-1.5 px-4 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white shadow-[0_4px_20px_-4px_rgba(124,58,237,0.65)] transition-colors duration-150 cursor-pointer"
+                className="h-9 flex items-center gap-1.5 px-4 rounded-full bg-[#161615] hover:bg-[#2b2b29] text-xs font-medium text-white transition-colors cursor-pointer"
               >
-                <Plus className="w-4 h-4" strokeWidth={2} aria-hidden="true" />
+                <Plus className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
                 <span>Nova conta</span>
               </button>
             )}
           </div>
-        </div>
+        </section>
 
-        {/* KPI Status Strip */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div className="rounded-xl bg-[#131326]/90 border border-white/[0.08] p-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
-              <Users className="w-4 h-4 text-emerald-400" strokeWidth={1.75} aria-hidden="true" />
-            </div>
-            <div>
-              <div className="text-[11px] text-slate-400 font-medium">Contas caçando</div>
-              <div className="font-display text-lg font-bold text-white leading-tight font-mono-num">
-                {huntingCount}{' '}
-                <span className="text-xs font-normal text-slate-400">de {accounts.length}</span>
-              </div>
-            </div>
+        {/* Minimal Hairline Telemetry Strip (Adam Perlis 4-row / horizontal stat table feel) */}
+        <section className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div className="flex items-baseline justify-between py-2.5 border-b border-[#ebebe7]">
+            <span className="text-xs text-[#8a8a85]">Grupo de vínculo</span>
+            <span className="font-mono-num text-sm font-medium text-[#161615]">
+              {accounts.length} / {MAX_ACCOUNTS} contas
+            </span>
           </div>
-
-          <div className="rounded-xl bg-[#131326]/90 border border-white/[0.08] p-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-violet-500/15 border border-violet-500/30 flex items-center justify-center shrink-0">
-              <Clock className="w-4 h-4 text-violet-300" strokeWidth={1.75} aria-hidden="true" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[11px] text-slate-400 font-medium truncate">
-                {nextReset.label}
-              </div>
-              <div className="font-mono-num text-base font-bold text-violet-200 leading-tight">
-                {formatCountdown(nextReset.remainingMs)}
-              </div>
-            </div>
+          <div className="flex items-baseline justify-between py-2.5 border-b border-[#ebebe7]">
+            <span className="text-xs text-[#8a8a85]">Caçando agora</span>
+            <span className="font-mono-num text-sm font-medium text-[#161615]">
+              {huntingCount} {huntingCount === 1 ? 'ativa' : 'ativas'}
+            </span>
           </div>
-
-          <div className="rounded-xl bg-[#131326]/90 border border-white/[0.08] p-3.5 flex items-center gap-3">
-            <div className="w-9 h-9 rounded-lg bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4 text-sky-300" strokeWidth={1.75} aria-hidden="true" />
-            </div>
-            <div>
-              <div className="text-[11px] text-slate-400 font-medium">Proteção de bandeja</div>
-              <div className="text-xs font-semibold text-slate-200 mt-0.5">
-                Botão X oculta sem fechar
-              </div>
-            </div>
+          <div className="flex items-baseline justify-between py-2.5 border-b border-[#ebebe7] gap-3">
+            <span className="text-xs text-[#8a8a85] truncate">{nextReset.label}</span>
+            <span className="font-mono-num text-sm font-medium text-[#e3350d] shrink-0">
+              {formatCountdown(nextReset.remainingMs)}
+            </span>
           </div>
-        </div>
+        </section>
 
-        {/* Critical Alert Banner */}
+        {/* Alert Pill Banner */}
         {alertAccounts.length > 0 && (
           <div
             role="status"
-            className="rounded-xl bg-amber-500/10 border border-amber-400/35 px-4 py-3 flex items-center justify-between gap-3"
+            className="rounded-2xl bg-[#fef1ee] border border-[#e3350d]/20 px-4 py-3 flex items-center justify-between gap-3"
           >
-            <div className="flex items-center gap-2.5 text-xs text-amber-100">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" strokeWidth={2} aria-hidden="true" />
+            <div className="flex items-center gap-2.5 text-xs text-[#991b1b]">
+              <AlertCircle className="w-4 h-4 text-[#e3350d] shrink-0" strokeWidth={1.75} aria-hidden="true" />
               <span>
-                <strong>Ação necessária:</strong>{' '}
+                <strong>Atenção:</strong>{' '}
                 {alertAccounts
                   .map(
                     (a) =>
@@ -185,65 +163,49 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onOpenAccount(alertAccounts[0].config.id)}
-              className="px-3 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400/30 text-amber-100 text-xs font-semibold transition-colors cursor-pointer shrink-0"
+              className="px-3 py-1 rounded-full bg-white hover:bg-[#f5f5f2] border border-black/[0.08] text-xs font-medium text-[#161615] transition-colors cursor-pointer shrink-0"
             >
               Abrir conta
             </button>
           </div>
         )}
 
-        {/* Account Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {accounts.map((acc) => {
+        {/* Gallery Mat Account Cards */}
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {accounts.map((acc, idx) => {
             const lvl = acc.telemetry.trainerLevel ?? acc.config.manualLevel;
             const milestone = getNextRegionMilestone(lvl, acc.telemetry.xpPerHour);
+            const num = String(idx + 1).padStart(2, '0');
 
-            const railColor =
+            const statusMeta =
               acc.status === 'hunting'
-                ? 'bg-emerald-400'
+                ? { label: 'Caçando', pill: 'bg-[#eaf6ef] text-[#166534]', dot: 'bg-emerald-500' }
                 : acc.status === 'center'
-                  ? 'bg-amber-400'
+                  ? { label: 'Centro Pokémon', pill: 'bg-[#fbf7d1] text-[#7c5c00]', dot: 'bg-amber-500' }
                   : acc.status === 'disconnected'
-                    ? 'bg-rose-500'
-                    : 'bg-slate-600';
-
-            const statusLabel =
-              acc.status === 'hunting'
-                ? 'Caçando'
-                : acc.status === 'center'
-                  ? 'Centro Pokémon'
-                  : acc.status === 'disconnected'
-                    ? 'Desconectada'
-                    : 'Aguardando login';
-
-            const statusPill =
-              acc.status === 'hunting'
-                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                : acc.status === 'center'
-                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                  : acc.status === 'disconnected'
-                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                    : 'bg-white/[0.05] text-slate-400 border-white/[0.08]';
+                    ? { label: 'Desconectada', pill: 'bg-[#fef1ee] text-[#c8281d]', dot: 'bg-[#e3350d]' }
+                    : { label: 'Aguardando login', pill: 'bg-[#efefeb] text-[#666660]', dot: 'bg-[#8a8a85]' };
 
             return (
               <article
                 key={acc.config.id}
-                className="relative rounded-2xl bg-[#131326] border border-white/[0.08] hover:border-violet-400/35 transition-colors duration-200 overflow-hidden flex flex-col justify-between"
+                className="mat-card p-4 flex flex-col justify-between gap-4 transition-shadow duration-200 hover:shadow-[0_12px_28px_-16px_rgba(22,22,21,0.18)]"
               >
-                <div className={`absolute left-0 top-0 bottom-0 w-1 ${railColor}`} aria-hidden="true" />
-
-                <div className="p-4 pl-5 space-y-4">
-                  {/* Card Header */}
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex items-center gap-2">
+                {/* Top Meta Row */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="font-mono-num text-[11px] font-medium px-2 py-1 rounded-full bg-[#efefeb] text-[#666660] shrink-0">
+                      {num}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
                         <input
                           value={acc.config.name}
                           onChange={(e) =>
                             onUpdateAccount(acc.config.id, { name: e.target.value })
                           }
                           aria-label={`Nome da conta ${acc.config.name}`}
-                          className="font-display text-base font-bold text-white bg-transparent border-b border-transparent hover:border-white/20 focus:border-violet-400 focus:outline-none px-0.5 w-44 truncate transition-colors"
+                          className="text-sm font-medium text-[#161615] bg-transparent border-b border-transparent hover:border-[#c6c6c0] focus:border-[#161615] focus:outline-none w-36 truncate transition-colors"
                         />
                         <button
                           type="button"
@@ -252,79 +214,64 @@ export function DashboardView({
                           }
                           aria-pressed={acc.config.hasVip}
                           title="Alternar VIP (+50% XP e Auto-Catch)"
-                          className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide border transition-colors cursor-pointer ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium transition-colors cursor-pointer ${
                             acc.config.hasVip
-                              ? 'bg-sky-500/20 text-sky-200 border-sky-400/40'
-                              : 'bg-white/[0.04] text-slate-500 border-white/[0.08] hover:text-slate-300'
+                              ? 'bg-[#f2e97c] text-[#161615]'
+                              : 'bg-[#efefeb] text-[#8a8a85] hover:text-[#161615]'
                           }`}
                         >
-                          <Crown className="w-3 h-3" strokeWidth={2} aria-hidden="true" />
+                          <Crown className="w-2.5 h-2.5" strokeWidth={2} aria-hidden="true" />
                           VIP
                         </button>
                       </div>
-
-                      <div className="text-xs text-slate-400 flex items-center gap-2">
-                        <span>
-                          Treinador{' '}
-                          <strong className="font-mono-num text-slate-100">
-                            Nv {lvl.toLocaleString('pt-BR')}
-                          </strong>
+                      <div className="text-xs text-[#666660] mt-0.5 truncate">
+                        Treinador{' '}
+                        <span className="font-mono-num text-[#161615] font-medium">
+                          Nv {lvl.toLocaleString('pt-BR')}
                         </span>
-                        {acc.telemetry.huntName && (
-                          <span className="truncate text-violet-200/80">
-                            · {acc.telemetry.huntName}
-                          </span>
-                        )}
+                        {acc.telemetry.huntName ? ` · ${acc.telemetry.huntName}` : ''}
                       </div>
                     </div>
+                  </div>
 
-                    <span
-                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border shrink-0 whitespace-nowrap ${statusPill}`}
-                    >
-                      {statusLabel}
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium shrink-0 ${statusMeta.pill}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${statusMeta.dot}`} aria-hidden="true" />
+                    {statusMeta.label}
+                  </span>
+                </div>
+
+                {/* Inner Crisp White Stat Sheet */}
+                <div className="rounded-2xl bg-white border border-black/[0.05] px-4 py-3 space-y-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+                  <div className="flex items-center justify-between text-xs pb-2 border-b border-[#ebebe7]">
+                    <span className="text-[#8a8a85]">XP / hora</span>
+                    <span className="font-mono-num font-medium text-[#161615]">
+                      {formatNumber(acc.telemetry.xpPerHour)}
                     </span>
                   </div>
-
-                  {/* Metrics Grid */}
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <div className="rounded-xl bg-[#0b0b18] border border-white/[0.06] px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-400 uppercase tracking-wider">
-                        <TrendingUp className="w-3 h-3 text-emerald-400" aria-hidden="true" />
-                        XP / hora
-                      </div>
-                      <div className="font-mono-num text-sm font-bold text-emerald-300 mt-1">
-                        {formatNumber(acc.telemetry.xpPerHour)}
-                      </div>
-                    </div>
-
-                    <div className="rounded-xl bg-[#0b0b18] border border-white/[0.06] px-3 py-2.5">
-                      <div className="flex items-center gap-1.5 text-[10px] font-medium text-slate-400 uppercase tracking-wider">
-                        <Coins className="w-3 h-3 text-amber-400" aria-hidden="true" />
-                        Gold / hora
-                      </div>
-                      <div className="font-mono-num text-sm font-bold text-amber-300 mt-1">
-                        {formatNumber(acc.telemetry.goldPerHour)}
-                      </div>
-                    </div>
+                  <div className="flex items-center justify-between text-xs pb-2 border-b border-[#ebebe7]">
+                    <span className="text-[#8a8a85]">Gold / hora</span>
+                    <span className="font-mono-num font-medium text-[#161615]">
+                      {formatNumber(acc.telemetry.goldPerHour)}
+                    </span>
                   </div>
-
-                  {/* Region Progress */}
                   {milestone && (
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="text-slate-400">
-                          Próxima região:{' '}
-                          <strong className="text-slate-200">
-                            {milestone.region} (Nv {milestone.targetLevel.toLocaleString('pt-BR')})
-                          </strong>
+                    <div className="space-y-1.5 pt-0.5">
+                      <div className="flex items-center justify-between text-xs">
+                        <span className="text-[#8a8a85]">
+                          Próxima região ·{' '}
+                          <span className="text-[#161615] font-medium">
+                            {milestone.region} ({milestone.targetLevel.toLocaleString('pt-BR')})
+                          </span>
                         </span>
-                        <span className="font-mono-num text-violet-300 font-semibold">
+                        <span className="font-mono-num text-[11px] text-[#666660]">
                           {milestone.progressPct}%
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-[#0b0b18] overflow-hidden">
+                      <div className="h-1.5 rounded-full bg-[#efefeb] overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-gradient-to-r from-violet-600 to-fuchsia-400 transition-all duration-300"
+                          className="h-full rounded-full bg-[#e3350d] transition-all duration-300"
                           style={{ width: `${Math.max(4, milestone.progressPct)}%` }}
                         />
                       </div>
@@ -332,27 +279,26 @@ export function DashboardView({
                   )}
 
                   {acc.lastPokemon && (
-                    <div className="flex items-center gap-2 rounded-lg bg-violet-500/10 border border-violet-400/25 px-3 py-2 text-[11px] text-violet-100">
-                      <Sparkles className="w-3.5 h-3.5 text-violet-300 shrink-0" aria-hidden="true" />
-                      <span className="truncate">
-                        Escaneado:{' '}
-                        <strong>{acc.lastPokemon.species}</strong> · P{acc.lastPokemon.potency} · q
+                    <div className="pt-2 border-t border-[#ebebe7] flex items-center justify-between text-[11px]">
+                      <span className="inline-flex items-center gap-1.5 text-[#8b3dcc] bg-[#f2e6fc] px-2.5 py-0.5 rounded-full font-medium">
+                        <Sparkles className="w-3 h-3" aria-hidden="true" />
+                        {acc.lastPokemon.species} · P{acc.lastPokemon.potency} · q
                         {acc.lastPokemon.quality.toFixed(2)}
                       </span>
                     </div>
                   )}
                 </div>
 
-                {/* Card Footer */}
-                <div className="px-5 py-3 bg-[#0e0e1e] border-t border-white/[0.06] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
+                {/* Card Actions */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onOpenAccount(acc.config.id)}
-                      className="h-8 flex items-center gap-1.5 px-3.5 rounded-lg bg-violet-600 hover:bg-violet-500 text-xs font-semibold text-white transition-colors duration-150 cursor-pointer"
+                      className="h-8 flex items-center gap-1.5 px-3.5 rounded-full bg-[#161615] hover:bg-[#2c2c2a] text-xs font-medium text-white transition-colors cursor-pointer"
                     >
-                      <span>Jogar nesta conta</span>
-                      <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={2} aria-hidden="true" />
+                      <span>Abrir conta</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
 
                     <button
@@ -360,7 +306,7 @@ export function DashboardView({
                       onClick={() => onReloadAccount(acc.config.id)}
                       aria-label={`Recarregar ${acc.config.name}`}
                       title="Recarregar aba desta conta"
-                      className="w-8 h-8 flex items-center justify-center rounded-lg bg-white/[0.05] hover:bg-white/[0.1] text-slate-300 transition-colors cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center rounded-full bg-white hover:bg-[#efefeb] border border-black/[0.06] text-[#666660] hover:text-[#161615] transition-colors cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
@@ -372,7 +318,7 @@ export function DashboardView({
                       onClick={() => onRemoveAccount(acc.config.id)}
                       aria-label={`Remover ${acc.config.name}`}
                       title="Remover conta"
-                      className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-500 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                      className="w-8 h-8 flex items-center justify-center rounded-full text-[#8a8a85] hover:text-[#e3350d] hover:bg-[#fef1ee] transition-colors cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} aria-hidden="true" />
                     </button>
@@ -381,7 +327,7 @@ export function DashboardView({
               </article>
             );
           })}
-        </div>
+        </section>
       </div>
     </div>
   );

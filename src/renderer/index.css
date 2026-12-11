@@ -1,22 +1,27 @@
 @import "tailwindcss";
 
 :root {
-  --bg-canvas: #090914;
-  --bg-chrome: #0c0c1a;
-  --bg-surface: #131326;
-  --bg-surface-elevated: #1a1933;
-  --bg-input: #0b0b18;
-  --border-subtle: rgba(148, 163, 184, 0.12);
-  --border-accent: rgba(124, 58, 237, 0.38);
-  --color-primary: #7c3aed;
-  --color-secondary: #a78bfa;
-  --color-accent: #f43f5e;
-  --color-success: #10b981;
-  --color-warning: #f59e0b;
-  --color-danger: #ef4444;
-  --font-display: 'Chakra Petch', 'Segoe UI', system-ui, sans-serif;
-  --font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --color-canvas: #ffffff;
+  --color-wash: #f5f5f2;
+  --color-chip: #efefeb;
+  --color-chip-hover: #e4e4df;
+  --color-ink: #161615;
+  --color-muted: #666660;
+  --color-subtle: #8a8a85;
+  --color-faint: #c6c6c0;
+  --color-rule: #ebebe7;
+  --color-poke: #e3350d;
+  --color-poke-soft: #fef1ee;
+  --color-lilac: #f2e6fc;
+  --color-lilac-ink: #8b3dcc;
+  --color-sun: #f2e97c;
+  --color-sun-soft: #fbf7d1;
+  --color-sun-ink: #7c5c00;
+  --color-sage-soft: #eaf6ef;
+  --color-sage-ink: #166534;
+  --color-glass: #009dff;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'SF Pro Text', 'Inter', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 }
 
 * {
@@ -31,19 +36,22 @@ body,
   height: 100%;
   width: 100%;
   overflow: hidden;
-  background-color: var(--bg-canvas);
-  color: #f1f5f9;
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
   font-family: var(--font-sans);
+  letter-spacing: -0.014em;
   font-size: 13px;
   line-height: 1.5;
 }
 
-.font-display {
-  font-family: var(--font-display);
+::selection {
+  background-color: var(--color-sun);
+  color: var(--color-ink);
 }
 
 .font-mono-num {
   font-family: var(--font-mono);
+  letter-spacing: normal;
   font-variant-numeric: tabular-nums;
 }
 
@@ -55,23 +63,72 @@ body,
   -webkit-app-region: no-drag;
 }
 
-/* Subtle dot-grid backdrop for empty/dashboard surfaces */
-.bg-hud-grid {
-  background-color: var(--bg-canvas);
-  background-image:
-    radial-gradient(circle at 18% 0%, rgba(124, 58, 237, 0.14), transparent 42%),
-    radial-gradient(circle at 85% 10%, rgba(244, 63, 94, 0.08), transparent 36%),
-    radial-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 24px 24px;
+/* Gallery mat surface inspired by adamperlis.com */
+.mat-card {
+  background-color: var(--color-wash);
+  border: 1px solid var(--color-rule);
+  border-radius: 20px;
 }
 
-/* Focus visibility for keyboard accessibility */
+.pill-float {
+  background-color: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(20px);
+  border: 1px solid rgba(22, 22, 21, 0.08);
+  box-shadow: 0 8px 24px -12px rgba(22, 22, 21, 0.16), 0 1px 2px rgba(22, 22, 21, 0.04);
+}
+
+/* Tactile liquid-metal / porcelain Poké-Buddy sphere */
+.poke-orb-shell {
+  position: relative;
+  border-radius: 9999px;
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0) 42%),
+    linear-gradient(
+      180deg,
+      #f25130 0%,
+      #d92d14 45%,
+      #272726 45%,
+      #161615 54%,
+      #f4f4f0 54%,
+      #deded8 100%
+    );
+  box-shadow:
+    inset 0 2px 3px rgba(255, 255, 255, 0.65),
+    inset 0 -3px 6px rgba(22, 22, 21, 0.18),
+    0 10px 22px -10px rgba(22, 22, 21, 0.34),
+    0 0 0 1px rgba(22, 22, 21, 0.1);
+}
+
+.poke-orb-shell::after {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 9999px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.45) 0%, transparent 45%, rgba(0, 157, 255, 0.08) 100%);
+  pointer-events: none;
+}
+
+/* Editorial 1px corner viewfinder brackets */
+.bracket-tl,
+.bracket-tr,
+.bracket-bl,
+.bracket-br {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  pointer-events: none;
+  border-color: var(--color-faint);
+}
+.bracket-tl { top: 12px; left: 12px; border-top: 1px solid; border-left: 1px solid; }
+.bracket-tr { top: 12px; right: 12px; border-top: 1px solid; border-right: 1px solid; }
+.bracket-bl { bottom: 12px; left: 12px; border-bottom: 1px solid; border-left: 1px solid; }
+.bracket-br { bottom: 12px; right: 12px; border-bottom: 1px solid; border-right: 1px solid; }
+
 :focus-visible {
-  outline: 2px solid #8b5cf6;
+  outline: 2px solid var(--color-glass);
   outline-offset: 2px;
 }
 
-/* Refined scrollbars */
 ::-webkit-scrollbar {
   width: 5px;
   height: 5px;
@@ -82,15 +139,14 @@ body,
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.22);
+  background: rgba(22, 22, 21, 0.14);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(167, 139, 250, 0.45);
+  background: rgba(22, 22, 21, 0.28);
 }
 
-/* Hide harsh default number spinners */
 input[type='number']::-webkit-inner-spin-button,
 input[type='number']::-webkit-outer-spin-button {
   -webkit-appearance: none;
